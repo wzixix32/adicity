@@ -79,14 +79,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "{57701583-4aab-497b-ad19-5b0120be97df}",
-      "strict_min_version": "121.0",
-      "data_collection_permissions": {
-        "required": [
-          "financialAndPaymentInfo",
-          "personallyIdentifyingInfo"
-        ],
-        "optional": []
-      }
+      "strict_min_version": "121.0"
     }
   }
 }

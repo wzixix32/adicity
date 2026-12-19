@@ -59,7 +59,6 @@ npm run release
 - Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, address book, site permissions, and pending nonce reservations. Session storage holds only the unlock expiry timestamp.
 - Token and collectible metadata and images are requested through the background script from the built-in or configured IPFS/Arweave gateways, default or configured RPC hosts, and `assets.hiro.so` for RPC metadata fallbacks. Redirects are rejected, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.
 - The extension contains no analytics or telemetry code. Account addresses and transaction data are sent to the configured RPC endpoints, and metadata requests are sent to the allowed hosts listed above.
-- See [PRIVACY.md](PRIVACY.md) for the privacy policy.
 
 ## Limitations
 
