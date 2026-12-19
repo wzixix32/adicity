@@ -86,6 +86,7 @@ const commonFiles = [
   "qrcode.js",
   "package.json",
   "README.md",
+  "PRIVACY.md",
   "LICENSE",
   "THIRD_PARTY_NOTICES.md",
   ...esmBundles.map(([, name]) => `${name}.js`),
