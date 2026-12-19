@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "Adicity Wallet",
+  "short_name": "Adicity",
+  "version": "1.0.0",
+  "description": "A Stacks wallet extension for Chromium and Firefox",
+  "icons": {
+    "16": "icons/adicity-mark.svg",
+    "32": "icons/adicity-mark.svg",
+    "48": "icons/adicity-mark.svg",
+    "96": "icons/adicity-mark.svg",
+    "128": "icons/adicity-mark.svg"
+  },
+  "action": {
+    "default_title": "Adicity Wallet",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/toolbar-glyph-dark.svg",
+      "32": "icons/toolbar-glyph-dark.svg",
+      "48": "icons/toolbar-glyph-dark.svg",
+      "128": "icons/toolbar-glyph-dark.svg"
+    },
+    "theme_icons": [
+      {
+        "dark": "icons/toolbar-glyph-dark.svg",
+        "light": "icons/toolbar-glyph-light.svg",
+        "size": 16
+      },
+      {
+        "dark": "icons/toolbar-glyph-dark.svg",
+        "light": "icons/toolbar-glyph-light.svg",
+        "size": 32
+      }
+    ]
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' 'wasm-unsafe-eval'"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "inpage.js"
+      ],
+      "matches": [
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "adicity@wlog.top",
+      "strict_min_version": "121.0"
+    }
+  }
+}

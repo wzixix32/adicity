@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adicity Wallet</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Global Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Language Gate -->
+    <section id="view-language" class="view">
+      <div class="auth-body">
+        <div class="brand-hero">
+          <img src="icons/adicity-mark.svg" alt="Adicity Logo" class="hero-logo" width="60" height="60" />
+          <h1 class="brand-title">Adicity</h1>
+          <h2 class="auth-context">選擇語言 / Choose language</h2>
+        </div>
+        <div class="stack-actions">
+          <button id="btn-language-zh" class="btn btn-primary btn-full" type="button" data-set-lang="zh">中文</button>
+          <button id="btn-language-en" class="btn btn-primary btn-full" type="button" data-set-lang="en">English</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Unlock View -->
+    <section id="view-unlock" class="view">
+      <div class="auth-body">
+        <div class="brand-hero">
+          <img src="icons/adicity-mark.svg" alt="Adicity Logo" class="hero-logo" width="60" height="60" />
+          <h1 class="brand-title">Adicity</h1>
+        </div>
+
+        <form id="unlock-form" class="unlock-form">
+          <div class="input-wrap">
+            <input id="unlock-password" type="password" class="input" placeholder="Enter wallet password" aria-label="Enter wallet password" autocomplete="current-password" />
+            <button type="button" id="btn-toggle-unlock-pw" class="eye-btn" aria-label="Toggle password visibility">Show</button>
+          </div>
+          <div id="unlock-error" class="error-banner hidden" role="alert"></div>
+          <button type="submit" id="btn-unlock-submit" class="btn btn-primary btn-full">Unlock wallet</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 4. Dashboard View -->
+    <section id="view-dashboard" class="view">
+      <h1 class="sr-only">Dashboard</h1>
+      <header class="top-bar">
+        <button id="btn-open-accounts" class="acct-pill" title="Switch account or wallet">
+          <img id="dash-avatar" class="avatar-sm" alt="Account Avatar" width="28" height="28" />
+          <span class="acct-pill-text">
+            <span id="dash-account-name" class="acct-pill-name">Account 0/0/0</span>
+            <span id="dash-wallet-name" class="acct-pill-sub">Wallet 1</span>
+          </span>
+        </button>
+
+        <div class="top-actions">
+          <button id="btn-toggle-network" class="net-badge" title="Switch network">Mainnet</button>
+          <button id="btn-open-settings" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></button>
+          <button id="btn-lock-wallet" class="icon-btn" aria-label="Lock Wallet" title="Lock Wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
+        </div>
+      </header>
+
+      <div class="view-scroll">
+        <div id="dashboard-empty" class="empty-state hidden">
+          <div class="empty-title">No accounts in this wallet</div>
+          <div class="empty-desc">Derive a new account to use this wallet.</div>
+          <button id="btn-dashboard-derive" class="btn btn-primary" type="button">Derive account</button>
+        </div>
+        <div id="dashboard-content">
+        <!-- Account Actions -->
+        <div class="quick-actions">
+          <button id="btn-go-send" class="btn btn-primary quick-action" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+            <span>Send</span>
+          </button>
+          <button id="btn-go-receive" class="btn btn-secondary quick-action" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7 7 17"/><path d="M15 17H7V9"/></svg>
+            <span>Receive</span>
+          </button>
+        </div>
+
+        <!-- Balance Card -->
+        <div class="balance-card">
+          <div class="balance-top">
+            <span class="balance-asset"><img class="balance-stx-icon" src="icons/stx.svg" alt="" width="18" height="18" /><span class="muted-label">STX balance</span></span>
+            <button id="btn-refresh-balance" class="link-btn" title="Refresh">Refresh</button>
+          </div>
+          <div id="dash-stx-balance" class="balance-amount">—</div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs-bar">
+          <div class="tab-strip" role="tablist" aria-label="Dashboard tabs">
+            <button class="tab-btn active" data-tab="assets" role="tab" id="tab-button-assets" aria-controls="tab-assets" aria-selected="true" tabindex="0">Tokens</button>
+            <button class="tab-btn" data-tab="nfts" role="tab" id="tab-button-nfts" aria-controls="tab-nfts" aria-selected="false" tabindex="-1">Collectibles</button>
+            <button class="tab-btn" data-tab="activity" role="tab" id="tab-button-activity" aria-controls="tab-activity" aria-selected="false" tabindex="-1">Activity</button>
+          </div>
+          <button id="btn-go-add-token" class="link-btn tab-action">Add token</button>
+          <button id="btn-go-add-collection" class="link-btn tab-action hidden">Add collection</button>
+        </div>
+
+        <!-- Tokens List -->
+        <div id="tab-assets" class="tab-pane active" role="tabpanel" aria-labelledby="tab-button-assets">
+          <div id="token-list" class="token-list"></div>
+        </div>
+
+        <!-- Collectibles List -->
+        <div id="tab-nfts" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-nfts">
+          <div id="nft-collection-list"></div>
+        </div>
+
+        <!-- Activity List -->
+        <div id="tab-activity" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-activity">
+          <div id="activity-list"></div>
+          <button id="btn-load-more-activity" class="btn btn-secondary btn-full hidden" type="button">Load more</button>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Send View -->
+    <section id="view-send" class="view">
+      <header class="sub-header">
+        <button id="btn-send-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Send</h2>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="send-asset">Asset</label>
+          <select id="send-asset" class="input"></select>
+        </div>
+
+        <div class="field-group hidden" id="send-address-book-group">
+          <label class="field-label" for="send-address-book">Address book</label>
+          <select id="send-address-book" class="input"></select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="send-recipient">Recipient address</label>
+          <input id="send-recipient" type="text" class="input mono" spellcheck="false" />
+        </div>
+
+        <div class="field-group">
+          <div class="field-row">
+            <label class="field-label" for="send-amount">Amount</label>
+            <button type="button" id="btn-send-max" class="link-btn">Max: <span id="send-available">0</span></button>
+          </div>
+          <input id="send-amount" type="text" class="input mono" inputmode="decimal" />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="send-fee-priority">Network fee</label>
+          <select id="send-fee-priority" class="input">
+            <option value="low">Low</option>
+            <option value="standard">Standard</option>
+            <option value="high">High</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="send-custom-fee" class="input hidden" type="text" inputmode="decimal" placeholder="Fee in STX" aria-label="Fee in STX" />
+        </div>
+
+        <div class="summary-card network-summary">
+          <div class="summary-row">
+            <span class="muted-label">Network</span>
+            <span id="send-network-label">Mainnet</span>
+          </div>
+        </div>
+
+        <div id="send-error" class="error-banner hidden" role="alert"></div>
+      </div>
+
+      <div class="sticky-footer">
+        <button id="btn-send-submit" class="btn btn-primary btn-full">Review</button>
+      </div>
+    </section>
+
+    <!-- 6. Receive View -->
+    <section id="view-receive" class="view">
+      <header class="sub-header">
+        <button id="btn-receive-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Receive</h2>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="receive-body">
+        <div class="receive-account-row">
+          <div class="receive-account-pill">
+            <img id="receive-avatar" class="avatar-sm" alt="Account Avatar" width="28" height="28" />
+            <span class="acct-pill-text">
+              <span id="receive-account-name" class="acct-pill-name">Account 0/0/0</span>
+              <span id="receive-wallet-name" class="acct-pill-sub">Wallet 1</span>
+            </span>
+          </div>
+          <div id="receive-network-pill" class="net-badge">Mainnet</div>
+        </div>
+
+        <div id="receive-qr" class="receive-qr" aria-label="Address QR code"></div>
+
+        <div class="field-label receive-entity-label">Address</div>
+        <div class="address-box">
+          <div id="receive-address-full" class="mono address-full"></div>
+        </div>
+
+        <button id="btn-receive-copy" class="btn btn-primary btn-full">Copy address</button>
+      </div>
+    </section>
+
+    <!-- 7. Add token View -->
+    <section id="view-add-token" class="view">
+      <header class="sub-header">
+        <button id="btn-token-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Add token</h2>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="token-contract-input">Contract identifier</label>
+          <input
+            id="token-contract-input"
+            type="text"
+            class="input mono"
+            spellcheck="false"
+          />
+          <p class="field-hint">Format: &lt;principal&gt;.&lt;contract-name&gt;</p>
+        </div>
+        <div class="field-group hidden" id="token-asset-group">
+          <label class="field-label" for="token-asset-select">Asset</label>
+          <select id="token-asset-select" class="input"></select>
+        </div>
+        <div id="token-error" class="error-banner hidden" role="alert"></div>
+      </div>
+
+      <div class="sticky-footer">
+        <button id="btn-token-submit" class="btn btn-primary btn-full">Add token</button>
+      </div>
+    </section>
+
+    <!-- Token metadata Detail -->
+    <section id="view-token-detail" class="view">
+      <header class="sub-header">
+        <button id="btn-detail-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Token metadata</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="detail-head">
+          <img id="detail-token-image" class="detail-token-image" alt="" width="64" height="64" />
+          <div>
+            <div id="detail-token-name" class="detail-token-name"></div>
+            <div id="detail-token-symbol" class="detail-token-symbol"></div>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-row"><span class="muted-label">Contract</span><span id="detail-token-contract" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Asset</span><span id="detail-token-asset" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Decimals</span><span id="detail-token-decimals" class="detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Balance</span><span id="detail-token-balance" class="detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Token URI</span><span id="detail-token-uri" class="mono detail-value"></span></div>
+        </div>
+        <div id="detail-token-note" class="receive-note"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-token-refresh" class="btn btn-primary btn-full" type="button">Refresh metadata</button>
+        <button id="btn-token-remove" class="btn btn-full btn-danger" type="button">Remove token</button>
+      </div>
+    </section>
+
+    <!-- Add Collectible Collection -->
+    <section id="view-add-nft" class="view">
+      <header class="sub-header">
+        <button id="btn-nft-add-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Add collection</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="nft-contract-input">Contract identifier</label>
+          <input id="nft-contract-input" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+          <p class="field-hint">Format: &lt;principal&gt;.&lt;contract-name&gt;</p>
+        </div>
+        <div class="field-group hidden" id="nft-asset-group">
+          <label class="field-label" for="nft-asset-select">Collectible asset</label>
+          <select id="nft-asset-select" class="input"></select>
+        </div>
+        <div id="nft-add-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-nft-add-submit" class="btn btn-primary btn-full">Add collection</button>
+      </div>
+    </section>
+
+    <!-- Collectible Collection Detail -->
+    <section id="view-nft-collection" class="view">
+      <header class="sub-header">
+        <button id="btn-nft-collection-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Collection details</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="detail-head">
+          <img id="nft-collection-cover" class="nft-collection-cover" alt="" width="64" height="64" />
+          <div>
+            <div id="nft-collection-name" class="detail-token-name"></div>
+            <div id="nft-collection-contract" class="detail-token-symbol mono"></div>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-row"><span class="muted-label">Asset</span><span id="nft-collection-asset" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Owned</span><span id="nft-collection-owned" class="detail-value"></span></div>
+        </div>
+        <div id="nft-collection-note" class="receive-note"></div>
+        <div class="section-head"><h3>Owned collectibles</h3></div>
+        <div id="nft-grid" class="nft-grid"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-nft-collection-refresh" class="btn btn-secondary btn-full" type="button">Refresh collection</button>
+        <button id="btn-nft-collection-remove" class="btn btn-full btn-danger" type="button">Remove collection</button>
+      </div>
+    </section>
+
+    <!-- Collectible Detail -->
+    <section id="view-nft-detail" class="view">
+      <header class="sub-header">
+        <button id="btn-nft-detail-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Collectible details</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <img id="nft-detail-image" class="nft-detail-image" alt="" />
+        <div class="nft-detail-heading">
+          <div id="nft-detail-name" class="detail-token-name"></div>
+          <div id="nft-detail-collection" class="detail-token-symbol"></div>
+        </div>
+        <div id="nft-detail-description" class="nft-description"></div>
+        <div class="summary-card">
+          <div class="summary-row"><span class="muted-label">Token ID</span><span id="nft-detail-token-id" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Owner</span><span id="nft-detail-owner" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Contract</span><span id="nft-detail-contract" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Asset</span><span id="nft-detail-asset" class="mono detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Token URI</span><span id="nft-detail-uri" class="mono detail-value"></span></div>
+          <div id="nft-detail-external-row" class="summary-row hidden"><span class="muted-label">External</span><span id="nft-detail-external" class="detail-value"></span></div>
+          <div id="nft-detail-media-row" class="summary-row hidden"><span class="muted-label">Media</span><span id="nft-detail-media" class="detail-value"></span></div>
+        </div>
+        <div id="nft-detail-attributes-wrap" class="hidden">
+          <div class="section-head"><h3>Attributes</h3></div>
+          <div id="nft-detail-attributes" class="nft-attributes"></div>
+        </div>
+        <div id="nft-detail-note" class="receive-note"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-nft-send" class="btn btn-primary btn-full" type="button">Send collectible</button>
+        <button id="btn-nft-refresh" class="btn btn-secondary btn-full" type="button">Refresh metadata</button>
+      </div>
+    </section>
+
+    <!-- Send collectible -->
+    <section id="view-send-nft" class="view">
+      <header class="sub-header">
+        <button id="btn-send-nft-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Send collectible</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="nft-send-preview">
+          <img id="nft-send-preview-image" class="nft-send-preview-image" alt="" width="52" height="52" />
+          <div class="nft-send-preview-meta">
+            <div id="nft-send-preview-name" class="nft-send-preview-name"></div>
+            <div id="nft-send-preview-collection" class="nft-send-preview-sub"></div>
+          </div>
+        </div>
+        <div class="field-group hidden" id="nft-send-address-book-group">
+          <label class="field-label" for="nft-send-address-book">Address book</label>
+          <select id="nft-send-address-book" class="input"></select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="nft-send-recipient">Recipient address</label>
+          <input id="nft-send-recipient" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="nft-send-fee-priority">Network fee</label>
+          <select id="nft-send-fee-priority" class="input">
+            <option value="low">Low</option>
+            <option value="standard">Standard</option>
+            <option value="high">High</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="nft-send-custom-fee" class="input hidden" type="text" inputmode="decimal" aria-label="Fee in STX" />
+        </div>
+        <div class="summary-card network-summary">
+          <div class="summary-row">
+            <span class="muted-label">Network</span>
+            <span id="nft-send-network-label">Mainnet</span>
+          </div>
+        </div>
+        <div id="nft-send-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-nft-send-submit" class="btn btn-primary btn-full">Review</button>
+      </div>
+    </section>
+
+    <!-- Send review -->
+    <section id="view-send-review" class="view">
+      <header class="sub-header">
+        <button id="btn-send-review-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Review send</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="summary-card">
+          <div class="summary-row">
+            <span class="muted-label">Asset</span>
+            <span id="send-review-asset" class="detail-value"></span>
+          </div>
+          <div class="summary-row">
+            <span class="muted-label">Amount</span>
+            <span id="send-review-amount" class="detail-value"></span>
+          </div>
+          <div class="summary-row">
+            <span class="muted-label">Recipient</span>
+            <span id="send-review-recipient" class="detail-value mono"></span>
+          </div>
+          <div class="summary-row">
+            <span class="muted-label">Account</span>
+            <span id="send-review-account" class="detail-value mono"></span>
+          </div>
+          <div class="summary-row">
+            <span class="muted-label">Network</span>
+            <span id="send-review-network" class="detail-value"></span>
+          </div>
+          <div class="summary-row">
+            <span class="muted-label">Network fee</span>
+            <span id="send-review-fee" class="detail-value"></span>
+          </div>
+        </div>
+        <div id="send-review-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-send-review-confirm" class="btn btn-primary btn-full">Confirm and send</button>
+      </div>
+    </section>
+
+    <!-- 8. Accounts & Wallets Drawer View -->
+    <section id="view-accounts" class="view">
+      <header class="sub-header">
+        <button id="btn-accounts-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Wallets and accounts</h2>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="view-scroll">
+        <button id="btn-open-add" class="btn btn-secondary btn-full add-entry" type="button">Add or import</button>
+        <div class="section-head" id="wallets-section-head">
+          <span class="muted-label">Wallets</span>
+        </div>
+        <div id="wallets-list" class="item-list"></div>
+
+        <div class="section-head spaced" id="accounts-section-head">
+          <span class="muted-label" id="accounts-section-heading"></span>
+          <button id="btn-add-derived-account" class="link-btn">Derive</button>
+        </div>
+        <div id="accounts-list" class="item-list"></div>
+
+        <div class="section-head spaced" id="private-accounts-section-head">
+          <span class="muted-label">Private key accounts</span>
+        </div>
+        <div id="private-accounts-list" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- Add or import -->
+    <section id="view-add-wallet" class="view">
+      <header class="sub-header">
+        <button id="btn-add-wallet-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 id="add-wallet-title" class="sub-title">Add wallet</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <div class="segmented" id="add-secret-type">
+            <button type="button" class="seg-btn active" data-secret-type="mnemonic" aria-pressed="true">Recovery phrase</button>
+            <button type="button" class="seg-btn" data-secret-type="private" aria-pressed="false">Private key</button>
+          </div>
+        </div>
+        <div class="field-group" id="add-mnemonic-group">
+          <div class="field-row">
+            <label class="field-label" for="add-wallet-mnemonic">Recovery phrase</label>
+            <span class="section-actions">
+              <button type="button" id="btn-generate-mnemonic" class="link-btn">Generate</button>
+              <button type="button" id="btn-copy-add-mnemonic" class="link-btn">Copy</button>
+            </span>
+          </div>
+          <textarea id="add-wallet-mnemonic" class="input" rows="4" spellcheck="false"></textarea>
+          <label class="checkbox-row hidden" id="add-saved-mnemonic-row">
+            <input type="checkbox" id="add-saved-mnemonic" />
+            <span>I have safely backed up this recovery phrase</span>
+          </label>
+        </div>
+        <div class="field-group hidden" id="add-private-group">
+          <label class="field-label" for="add-wallet-private-key">Private key</label>
+          <input id="add-wallet-private-key" class="input mono" type="password" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" id="add-wallet-name-label" for="add-wallet-name">Wallet name</label>
+          <input id="add-wallet-name" class="input" type="text" />
+        </div>
+        <div class="field-group" id="add-wallet-network-group">
+          <label class="field-label" id="add-wallet-network-label" for="add-wallet-network">Wallet network</label>
+          <select id="add-wallet-network" class="input"><option value="mainnet">Mainnet</option><option value="testnet">Testnet</option></select>
+        </div>
+        <div id="add-password-group" class="hidden">
+          <div class="field-group">
+            <label class="field-label" for="add-password">Wallet password (min. 8 characters)</label>
+            <input id="add-password" type="password" class="input" autocomplete="new-password" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="add-password-confirm">Confirm password</label>
+            <input id="add-password-confirm" type="password" class="input" autocomplete="new-password" />
+          </div>
+        </div>
+        <div id="add-wallet-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-add-wallet-submit" class="btn btn-primary btn-full">Add or import</button>
+      </div>
+    </section>
+
+    <!-- Derive account -->
+    <section id="view-add-account" class="view">
+      <header class="sub-header">
+        <button id="btn-add-account-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Derive account</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="add-account-index">Account index</label>
+          <input id="add-account-index" class="input" type="number" min="0" step="1" value="0" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="add-account-change">Change index</label>
+          <input id="add-account-change" class="input" type="number" min="0" max="1" step="1" value="0" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="add-address-index">Address index</label>
+          <input id="add-address-index" class="input" type="number" min="0" step="1" value="0" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="add-account-name">Account name</label>
+          <input id="add-account-name" class="input" type="text" />
+        </div>
+        <div class="field-hint mono" id="add-account-path">m/44'/5757'/0'/0/0</div>
+        <div id="add-account-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-add-account-submit" class="btn btn-primary btn-full">Derive</button>
+      </div>
+    </section>
+
+    <!-- Rename wallet or Account -->
+    <section id="view-rename" class="view">
+      <header class="sub-header">
+        <button id="btn-rename-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 id="rename-title" class="sub-title">Rename</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="rename-name">Name</label>
+          <input id="rename-name" class="input" type="text" autocomplete="off" />
+        </div>
+        <div id="rename-error" class="error-banner hidden" role="alert"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-rename-submit" class="btn btn-primary btn-full">Save</button>
+      </div>
+    </section>
+
+    <!-- Address book View -->
+    <section id="view-address-book" class="view">
+      <header class="sub-header">
+        <button id="btn-address-book-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Address book</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="address-book-name">Name</label>
+          <input id="address-book-name" class="input" type="text" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="address-book-address">Address</label>
+          <input id="address-book-address" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <div id="address-book-error" class="error-banner hidden" role="alert"></div>
+        <div class="section-head"><span class="muted-label">Saved addresses</span></div>
+        <div id="address-book-list" class="item-list"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-address-book-cancel" class="btn btn-secondary btn-full hidden" type="button">Cancel</button>
+        <button id="btn-address-book-save" class="btn btn-primary btn-full" type="button">Add address</button>
+      </div>
+    </section>
+
+    <!-- Connected Sites View -->
+    <section id="view-connected-sites" class="view">
+      <header class="sub-header">
+        <button id="btn-connected-sites-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Connected sites</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div id="connected-sites-error" class="error-banner hidden" role="alert"></div>
+        <div id="connected-sites-list" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- 9. Settings View -->
+    <section id="view-settings" class="view">
+      <header class="sub-header">
+        <button id="btn-settings-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">Settings</h2>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="view-scroll">
+        <div class="settings-card">
+          <div class="settings-row">
+            <div>
+              <div class="settings-title">Auto-lock timer</div>
+              <div class="settings-desc">Lock wallet after inactivity</div>
+            </div>
+            <select id="settings-autolock" class="input input-compact" aria-label="Auto-lock timer">
+              <option value="5">5 min</option>
+              <option value="15" selected>15 min</option>
+              <option value="30">30 min</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-card" id="language-card">
+          <div class="settings-row">
+            <div class="settings-title compact">Language</div>
+            <div class="lang">
+              <button type="button" data-set-lang="zh">中文</button>
+              <button type="button" data-set-lang="en">EN</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card" id="rpc-card">
+          <div class="settings-title compact">RPC</div>
+          <div class="field-group">
+            <label class="field-label" for="rpc-mainnet">Mainnet</label>
+            <input id="rpc-mainnet" class="input" type="url" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rpc-testnet">Testnet</label>
+            <input id="rpc-testnet" class="input" type="url" autocomplete="off" spellcheck="false" />
+          </div>
+          <button id="btn-save-rpc" class="btn btn-secondary btn-full" type="button">Save</button>
+        </div>
+
+        <div class="settings-card" id="gateway-card">
+          <div class="settings-title compact">Gateways</div>
+          <div class="field-group">
+            <label class="field-label" for="gateway-ipfs">IPFS gateway</label>
+            <input id="gateway-ipfs" class="input" type="url" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="gateway-arweave">Arweave gateway</label>
+            <input id="gateway-arweave" class="input" type="url" autocomplete="off" spellcheck="false" />
+          </div>
+          <button id="btn-save-gateway" class="btn btn-secondary btn-full" type="button">Save</button>
+        </div>
+
+        <div class="settings-card" id="simulation-cache-card">
+          <div class="settings-row">
+            <div>
+              <div class="settings-title compact">Simulation cache size</div>
+              <div class="settings-desc" id="simulation-cache-size">…</div>
+            </div>
+            <button id="btn-clear-simulation-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div class="settings-card" id="metadata-cache-card">
+          <div class="settings-row">
+            <div>
+              <div class="settings-title compact">Metadata cache size</div>
+              <div class="settings-desc" id="metadata-cache-size">…</div>
+            </div>
+            <button id="btn-clear-metadata-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div class="settings-card" id="address-book-card">
+          <div class="settings-row">
+            <div class="settings-title compact">Address book</div>
+            <button id="btn-open-address-book" class="btn btn-secondary btn-sm" type="button">Manage</button>
+          </div>
+        </div>
+
+        <div class="settings-card" id="connected-sites-card">
+          <div class="settings-row">
+            <div class="settings-title compact">Connected sites</div>
+            <button id="btn-open-connected-sites" class="btn btn-secondary btn-sm" type="button">Manage</button>
+          </div>
+        </div>
+
+        <div class="settings-card" id="mnemonic-reveal-card">
+          <div class="settings-title compact">Reveal wallet recovery phrase</div>
+          <div class="input-wrap">
+            <input id="reveal-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+            <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
+          </div>
+          <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
+          <div id="revealed-path-wrap" class="hidden">
+            <div class="settings-title compact">Derivation path</div>
+            <div id="revealed-path-box" class="mnemonic-reveal mono"></div>
+          </div>
+        </div>
+
+        <div class="settings-card hidden" id="private-reveal-card">
+          <div class="settings-title compact">Reveal account private key</div>
+          <div class="input-wrap">
+            <input id="reveal-private-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+            <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
+          </div>
+          <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-title compact">Change wallet password</div>
+          <input id="chg-old-pw" type="password" class="input compact-gap" placeholder="Current password" aria-label="Current password" />
+          <input id="chg-new-pw" type="password" class="input compact-gap" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" />
+          <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
+        </div>
+
+        <div id="settings-error" class="error-banner hidden" role="alert"></div>
+
+        <div class="about-footer">
+          <img src="icons/adicity-mark.svg" alt="Adicity" width="24" height="24" />
+          <span>Adicity Wallet</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="vault-password-dialog" class="vault-password-dialog">
+    <form method="dialog">
+      <h2>Wallet password</h2>
+      <input id="vault-password-input" class="input" type="password" autocomplete="current-password" aria-label="Wallet password" required />
+      <div class="dialog-actions">
+        <button id="vault-password-cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button class="btn btn-primary" value="confirm" type="submit">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="network-switch-dialog" class="vault-password-dialog">
+    <form method="dialog">
+      <h2>Switch network?</h2>
+      <p id="network-switch-message" class="confirm-dialog-message"></p>
+      <div class="dialog-actions">
+        <button id="network-switch-cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit" value="confirm">Switch</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="browser-compat.js"></script>
+  <script src="qrcode.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

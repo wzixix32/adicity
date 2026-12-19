@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+
+const dictionarySource = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
+const dictionary = new Map();
+const duplicates = [];
+for (const match of dictionarySource.matchAll(/^\s*"((?:[^"\\]|\\.)*)":\s*"((?:[^"\\]|\\.)*)",?$/gm)) {
+  if (dictionary.has(match[1])) duplicates.push(match[1]);
+  dictionary.set(match[1], match[2]);
+}
+
+function placeholders(value) {
+  return [...value.matchAll(/\{[^}]+\}/g)].map((match) => match[0]).sort();
+}
+
+test("Chinese dictionary has no duplicate keys or mismatched placeholders", () => {
+  assert.deepEqual(duplicates, []);
+  for (const [key, value] of dictionary) {
+    assert.ok(value.length > 0, `empty translation for ${key}`);
+    assert.deepEqual(placeholders(value), placeholders(key), `placeholder mismatch for ${key}`);
+  }
+});
+
+const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
+const htmlText = popupHtml
+  .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>|<!--[\s\S]*?-->/gi, " ");
+const staticLabels = new Set();
+for (const match of htmlText.matchAll(/>([^<>]*)</g)) {
+  const decoded = match[1]
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&larr;/g, "←");
+  const label = decoded.trim().split(/\s+/).join(" ");
+  if (label) staticLabels.add(label);
+}
+const untranslatedStatic = new Set([
+  "Adicity",
+  "Adicity Wallet",
+  "選擇語言 / Choose language",
+  "Account 0/0/0",
+  "Wallet 1",
+  "EN",
+  "STX",
+  "Mainnet",
+  "Testnet",
+  "m/44'/5757'/0'/0/0",
+  "—",
+  "…",
+  "×",
+  "#",
+  "←",
+  "中文",
+  "English",
+]);
+for (const label of [...staticLabels].sort()) {
+  if (untranslatedStatic.has(label) || /^[0-9./:#()\- ]+$/.test(label)) continue;
+  assert.ok(dictionary.has(label), `missing static translation: ${label}`);
+}
+
+test("literal UI labels used by scripts have Chinese translations", () => {
+  const sources = [
+    readFileSync(new URL("../popup.js", import.meta.url), "utf8"),
+    readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8"),
+  ];
+  const patterns = [
+    /\btr\(\s*"((?:\\.|[^"\\])*)"/g,
+    /showToast\(\s*"([^"\\\n]*)"/g,
+    /showError\([^,]+,\s*"([^"\\\n]*)"/g,
+    /textContent\s*=\s*"([^"\\\n]*)"/g,
+    /\.title\s*=\s*"([^"\\\n]*)"/g,
+    /requireInlineConfirm\([^,]+,\s*"([^"\\\n]*)"/g,
+  ];
+  const symbols = new Set(["#", "×", "…", "—", "←"]);
+  for (const source of sources) {
+    for (const pattern of patterns) {
+      for (const match of source.matchAll(pattern)) {
+        if (!match[1] || symbols.has(match[1])) continue;
+        assert.ok(dictionary.has(match[1]), `missing script translation: ${match[1]}`);
+      }
+    }
+  }
+});

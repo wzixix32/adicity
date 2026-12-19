@@ -1,0 +1,17 @@
+node_modules/
+dist-chromium/
+dist-firefox/
+chunks/
+adicity.zip
+adicity-firefox.zip
+
+# Generated bundles
+background.js
+approval.js
+content.js
+inpage.js
+clarity-simulation-worker.js
+*-api.js
+
+# Local test material
+.pwtest/

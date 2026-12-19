@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { build } from "esbuild";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getAddressFromPrivateKey } from "@stacks/transactions";
+import { base58check } from "@scure/base";
+import { sha256 } from "@noble/hashes/sha256";
+
+function memoryArea() {
+  const data = new Map();
+  return {
+    data,
+    async get(keys) {
+      if (keys == null) return Object.fromEntries(data);
+      if (typeof keys === "string") return data.has(keys) ? { [keys]: data.get(keys) } : {};
+      if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
+      return {};
+    },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    async remove(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+    async clear() { data.clear(); },
+  };
+}
+
+const local = memoryArea();
+const session = memoryArea();
+globalThis.browser = { storage: { local, session } };
+
+const directory = mkdtempSync(join(tmpdir(), "adicity-wallet-test-"));
+const outfile = join(directory, "wallet.cjs");
+await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile, logLevel: "silent" });
+const wallet = createRequire(import.meta.url)(outfile);
+after(() => rmSync(directory, { recursive: true, force: true }));
+
+const PASSWORD = "Testpass123!";
+const WRONG = "Wrongpass123!";
+const NEW_PASSWORD = "Newpass456!";
+const DEFAULT_PATH = "m/44'/5757'/0'/0/0";
+const PRIVATE_KEY = "11".repeat(32) + "01";
+const PRIVATE_ADDRESS = getAddressFromPrivateKey(PRIVATE_KEY, "testnet");
+
+function wifFor(privateKey, version, compressed) {
+  const secret = Uint8Array.from(Buffer.from(privateKey.slice(0, 64), "hex"));
+  const payload = new Uint8Array(secret.length + 1 + (compressed ? 1 : 0));
+  payload[0] = version;
+  payload.set(secret, 1);
+  if (compressed) payload[payload.length - 1] = 1;
+  return base58check(sha256).encode(payload);
+}
+
+async function resetStorage() {
+  await local.clear();
+  await session.clear();
+}
+
+function storedVault() {
+  return local.data.get("adicity.vault");
+}
+
+async function newMnemonicVault() {
+  await resetStorage();
+  const phrase = wallet.newMnemonic();
+  const summary = await wallet.createVault(phrase, PASSWORD, "testnet", "Test Wallet");
+  return { phrase, summary, walletId: summary.id, account: await wallet.getActiveAccount() };
+}
+
+test("vault unlock stores only a session marker, never seed or vault key", async () => {
+  const { phrase } = await newMnemonicVault();
+  assert.equal(storedVault().version, 1);
+  assert.deepEqual([...session.data.keys()], ["adicity.session.expiresAt"]);
+  assert.ok(!JSON.stringify([...local.data.values()]).includes(phrase));
+  await wallet.lockVault();
+  assert.equal(session.data.size, 0);
+  await wallet.unlockVault(PASSWORD);
+  assert.deepEqual([...session.data.keys()], ["adicity.session.expiresAt"]);
+  await wallet.lockVault();
+  await assert.rejects(() => wallet.unlockVault(WRONG), /Incorrect password/);
+});
+
+test("signing uses the active context and requires the password", async () => {
+  const { account } = await newMnemonicVault();
+  await assert.rejects(() => wallet.verifyVaultPassword(WRONG), /Incorrect password/);
+  await wallet.verifyVaultPassword(PASSWORD);
+  await assert.rejects(() => wallet.getSigningCredentials(WRONG), /Incorrect password/);
+  const credentials = await wallet.getSigningCredentials(PASSWORD);
+  assert.equal(credentials.address, account.address);
+  assert.match(credentials.privateKey, /^[0-9a-f]{64}(01)?$/);
+});
+
+test("network switching follows the active derived or private account", async () => {
+  const { walletId, account } = await newMnemonicVault();
+  const mainnet = await wallet.setNetwork("mainnet");
+  assert.ok(mainnet[0].address.startsWith("SP"));
+  assert.equal(mainnet[0].publicKey, account.publicKey);
+  await wallet.setNetwork("testnet");
+  assert.equal((await wallet.getActiveAccount()).address, account.address);
+
+  const imported = await wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Imported", PASSWORD);
+  assert.equal(imported.type, "private");
+  const privateMainnet = await wallet.setNetwork("mainnet");
+  assert.ok(privateMainnet[0].address.startsWith("SP"));
+  const credentials = await wallet.getSigningCredentials(PASSWORD);
+  assert.equal(credentials.network, "mainnet");
+  assert.ok(credentials.address.startsWith("SP"));
+  await wallet.selectWallet(walletId);
+  assert.ok((await wallet.getActiveWalletSummary()).activeAddress.startsWith("ST"));
+});
+
+test("signing credentials stay bound to an approved address", async () => {
+  const { walletId } = await newMnemonicVault();
+  const approved = await wallet.getActiveAccount();
+  const expected = await wallet.getSigningCredentials(PASSWORD);
+  const imported = await wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Imported", PASSWORD);
+
+  const forDerived = await wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, approved.network);
+  assert.equal(forDerived.privateKey, expected.privateKey);
+  assert.equal(forDerived.address, approved.address);
+  const forPrivate = await wallet.getSigningCredentialsForAddress(PASSWORD, imported.address, imported.network);
+  assert.equal(forPrivate.privateKey, PRIVATE_KEY);
+  await assert.rejects(
+    () => wallet.getSigningCredentialsForAddress(WRONG, approved.address, approved.network),
+    /Incorrect password/
+  );
+  await assert.rejects(
+    () => wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, "mainnet"),
+    /Account not found/
+  );
+
+  await wallet.selectAccount(imported.id);
+  const afterSwitch = await wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, approved.network);
+  assert.equal(afterSwitch.privateKey, expected.privateKey);
+  assert.equal((await wallet.getActiveAccount()).id, imported.id);
+  await wallet.selectWallet(walletId);
+});
+
+test("private-key accounts are isolated from mnemonic wallets", async () => {
+  const { phrase, walletId, account } = await newMnemonicVault();
+  await assert.rejects(() => wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Imported", WRONG), /Incorrect password/);
+  const imported = await wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Imported", PASSWORD);
+  assert.equal(imported.type, "private");
+  assert.equal(await wallet.getActiveWalletSummary(), undefined);
+  assert.equal((await wallet.getActiveAccount()).id, imported.id);
+  await assert.rejects(() => wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Again", PASSWORD), /already exists/);
+  await assert.rejects(() => wallet.exportMnemonic(PASSWORD), /mnemonic wallets/);
+  await assert.rejects(() => wallet.addDerivedAccount(DEFAULT_PATH, "Nope", PASSWORD), /Wallet not found/);
+  assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
+  const credentials = await wallet.getSigningCredentials(PASSWORD);
+  assert.equal(credentials.privateKey, PRIVATE_KEY);
+  assert.equal(credentials.address, PRIVATE_ADDRESS);
+  assert.equal(storedVault().privateAccounts.length, 1);
+  assert.equal(storedVault().wallets[0].accounts.length, 1);
+
+  await wallet.selectWallet(walletId);
+  assert.equal(await wallet.exportMnemonic(PASSWORD), phrase);
+  await wallet.removeAccount(imported.id, PASSWORD);
+  assert.equal((await wallet.getActiveAccount()).id, account.id);
+  assert.equal(storedVault().privateAccounts.length, 0);
+});
+
+test("private keys can be imported from WIF", async () => {
+  for (const [version, compressed] of [[0x80, true], [0xef, false]]) {
+    await resetStorage();
+    const wif = wifFor(PRIVATE_KEY, version, compressed);
+    const imported = await wallet.createVaultFromPrivateKey(wif, PASSWORD, "testnet", "Imported WIF");
+    assert.equal(imported.address, PRIVATE_ADDRESS);
+    assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
+  }
+  await resetStorage();
+  const valid = wifFor(PRIVATE_KEY, 0x80, true);
+  const bad = valid.slice(0, -1) + (valid.endsWith("1") ? "2" : "1");
+  await assert.rejects(() => wallet.createVaultFromPrivateKey(bad, PASSWORD, "testnet", "Bad"), /Invalid Stacks private key/);
+});
+
+test("a private-key vault has no mnemonic wallet and can be extended later", async () => {
+  await resetStorage();
+  const created = await wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet", "Imported Only");
+  assert.equal(created.type, "private");
+  assert.equal(created.address, PRIVATE_ADDRESS);
+  assert.equal(storedVault().wallets.length, 0);
+  assert.equal(storedVault().privateAccounts.length, 1);
+  assert.equal(await wallet.getActiveWalletSummary(), undefined);
+  assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
+  await assert.rejects(() => wallet.exportMnemonic(PASSWORD), /mnemonic wallets/);
+  await assert.rejects(() => wallet.addDerivedAccount(DEFAULT_PATH, "Nope", PASSWORD), /Wallet not found/);
+  await assert.rejects(() => wallet.removeAccount(created.id, PASSWORD), /last account cannot be removed/);
+
+  const laterPhrase = wallet.newMnemonic();
+  const laterWallet = await wallet.addWallet(laterPhrase, "testnet", "Later Wallet", PASSWORD);
+  await wallet.selectWallet(laterWallet.id);
+  assert.equal(await wallet.exportMnemonic(PASSWORD), laterPhrase);
+  assert.equal(storedVault().privateAccounts.length, 1);
+});
+
+test("mnemonic wallets can delete every derived account and still export or derive", async () => {
+  const { phrase, account, walletId } = await newMnemonicVault();
+  await wallet.removeAccount(account.id, PASSWORD);
+  assert.equal(await wallet.getActiveAccount(), undefined);
+  assert.equal((await wallet.getActiveWalletSummary()).id, walletId);
+  assert.equal(storedVault().wallets[0].accounts.length, 0);
+  assert.equal(await wallet.exportMnemonic(PASSWORD), phrase);
+  const again = await wallet.addDerivedAccount(DEFAULT_PATH, "Again", PASSWORD);
+  assert.equal((await wallet.getActiveAccount()).id, again.id);
+});
+
+test("adding and removing wallets requires the password", async () => {
+  const { walletId } = await newMnemonicVault();
+  const secondPhrase = wallet.newMnemonic();
+  await assert.rejects(() => wallet.addWallet(secondPhrase, "testnet", "Second Wallet", WRONG), /Incorrect password/);
+  const secondWallet = await wallet.addWallet(secondPhrase, "testnet", "Second Wallet", PASSWORD);
+  assert.equal((await wallet.getActiveWalletSummary()).name, "Second Wallet");
+  await wallet.selectWallet(walletId);
+  assert.equal((await wallet.getActiveWalletSummary()).name, "Test Wallet");
+  await assert.rejects(() => wallet.removeWallet(secondWallet.id, WRONG), /Incorrect password/);
+  await wallet.removeWallet(secondWallet.id, PASSWORD);
+  assert.equal((await wallet.getActiveWalletSummary()).name, "Test Wallet");
+});
+
+test("password changes re-encrypt both mnemonic wallets and private accounts", async () => {
+  const { phrase, walletId } = await newMnemonicVault();
+  const imported = await wallet.importPrivateAccount(PRIVATE_KEY, "testnet", "Imported", PASSWORD);
+  await wallet.changePassword(PASSWORD, NEW_PASSWORD);
+  assert.equal(session.data.has("adicity.session.expiresAt"), false);
+  await assert.rejects(() => wallet.verifyVaultPassword(PASSWORD), /Incorrect password/);
+  await wallet.verifyVaultPassword(NEW_PASSWORD);
+  assert.equal((await wallet.getSigningCredentials(NEW_PASSWORD)).address, imported.address);
+  assert.equal(await wallet.exportPrivateKey(NEW_PASSWORD), PRIVATE_KEY);
+  await wallet.selectWallet(walletId);
+  assert.equal(await wallet.exportMnemonic(NEW_PASSWORD), phrase);
+  await assert.rejects(() => wallet.exportMnemonic(PASSWORD), /Incorrect password/);
+});
+
+test("AAD rejects swapped encrypted wallet records and tampered account metadata", async () => {
+  await resetStorage();
+  await wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet", "One");
+  await wallet.addWallet(wallet.newMnemonic(), "testnet", "Two", PASSWORD);
+  const current = storedVault();
+  const [first, second] = current.wallets;
+  current.wallets = [
+    { ...first, iv: second.iv, ciphertext: second.ciphertext },
+    { ...second, iv: first.iv, ciphertext: first.ciphertext },
+  ];
+  local.data.set("adicity.vault", current);
+  await assert.rejects(() => wallet.unlockVault(PASSWORD), /Incorrect password/);
+
+  await resetStorage();
+  await wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet", "Imported");
+  const vault = storedVault();
+  vault.privateAccounts[0].address = getAddressFromPrivateKey("22".repeat(32) + "01", "testnet");
+  local.data.set("adicity.vault", vault);
+  await assert.rejects(() => wallet.getSigningCredentials(PASSWORD), /Stored account does not match/);
+});
+
+test("repeated wrong password attempts are throttled", async () => {
+  await newMnemonicVault();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await assert.rejects(() => wallet.verifyVaultPassword(WRONG), /Incorrect password/);
+  }
+  await assert.rejects(() => wallet.verifyVaultPassword(PASSWORD), /Too many password attempts/);
+  local.data.delete("adicity.passwordAttempts");
+  await wallet.verifyVaultPassword(PASSWORD);
+});
+
+test("password checks across vault operations share the attempt counter", async () => {
+  const { walletId, account } = await newMnemonicVault();
+  await assert.rejects(() => wallet.exportMnemonic(WRONG), /Incorrect password/);
+  await assert.rejects(() => wallet.changePassword(WRONG, NEW_PASSWORD), /Incorrect password/);
+  await assert.rejects(() => wallet.addWallet(wallet.newMnemonic(), "testnet", "Another", WRONG), /Incorrect password/);
+  await assert.rejects(() => wallet.removeAccount(account.id, WRONG), /Incorrect password/);
+  await assert.rejects(() => wallet.removeWallet(walletId, WRONG), /Incorrect password/);
+  await assert.rejects(() => wallet.unlockVault(PASSWORD), /Too many password attempts/);
+});
+
+test("concurrent wrong password attempts are counted atomically", async () => {
+  await newMnemonicVault();
+  const results = await Promise.allSettled(
+    Array.from({ length: 6 }, () => wallet.verifyVaultPassword(WRONG))
+  );
+  const messages = results.map((result) =>
+    result.status === "rejected" ? String(result.reason instanceof Error ? result.reason.message : result.reason) : ""
+  );
+  assert.equal(messages.filter((message) => /Incorrect password/.test(message)).length, 5);
+  assert.equal(messages.filter((message) => /Too many password attempts/.test(message)).length, 1);
+});

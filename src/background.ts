@@ -1,0 +1,567 @@
+import {
+  Cl,
+  PostConditionMode,
+  deserializeCV,
+  deserializeTransaction,
+  makeContractCall,
+  makeContractDeploy,
+  makeSTXTokenTransfer,
+  serializeTransaction,
+  Pc,
+  signMessageHashRsv,
+  signStructuredData,
+  TransactionSigner,
+} from "@stacks/transactions";
+import {
+  broadcastStacksTransaction,
+  estimateTransactionFee,
+  parseCustomFee,
+  parseNftAssetIdentifier,
+  parsePostConditionMode,
+  parsePostConditions,
+  parseUintClarityValue,
+} from "./tx";
+import { hashMessage } from "@stacks/encryption";
+import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, verifyVaultPassword, type PublicAccount, type SigningCredentials } from "./wallet";
+import { getStacksNetwork } from "./rpc";
+import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
+import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
+import { buildTransactionPreview } from "./simulation";
+import { SESSION_EXPIRES_KEY } from "./constants";
+import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
+import { handleRemoteFetch } from "./remote-fetch";
+import { withPendingNonce } from "./nonce-manager";
+
+const VERSION = browser.runtime.getManifest().version;
+const ALARM_NAME = "adicity.autolock";
+const APPROVAL_TIMEOUT_MS = 120_000;
+const APPROVAL_RATE_WINDOW_MS = 60_000;
+const MAX_APPROVAL_REQUESTS_PER_MINUTE = 20;
+const MAX_PENDING_APPROVALS = 5;
+const APPROVAL_PAGE_MESSAGE_TYPES = new Set(["GET_APPROVAL", "PREVIEW_APPROVAL", "APPROVE", "REJECT"]);
+const pendingApprovals = new Map<string, PendingApproval>();
+const approvalRequestsByOrigin = new Map<string, number[]>();
+
+type ApprovalOverrides = {
+  fee?: string;
+  nonce?: string;
+  feePriority?: "low" | "standard" | "high";
+  password?: string;
+};
+type ApprovalContext = {
+  account: PublicAccount;
+  walletName: string;
+};
+type PendingApproval = {
+  method: string;
+  params: any;
+  origin: string;
+  context?: ApprovalContext;
+  windowId?: number;
+  resolve: (overrides: ApprovalOverrides) => void;
+  reject: (error: Error) => void;
+};
+
+async function checkSessionExpiry() {
+  const data = await browser.storage.session.get([SESSION_EXPIRES_KEY]);
+  const expiresAt = data[SESSION_EXPIRES_KEY];
+  if (typeof expiresAt === "number" && Date.now() > expiresAt) {
+    await browser.storage.session.remove(SESSION_EXPIRES_KEY);
+  }
+}
+
+browser.runtime.onInstalled.addListener(() => {
+  browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
+});
+browser.runtime.onStartup.addListener(() => {
+  browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
+  void checkSessionExpiry();
+});
+browser.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM_NAME) void checkSessionExpiry();
+});
+
+function jsonSafe(value: any): any {
+  return JSON.parse(JSON.stringify(value, (_key, item) => (typeof item === "bigint" ? item.toString() : item)));
+}
+
+function senderOrigin(sender: any): string {
+  const raw = sender?.tab?.url || sender?.url || "";
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    return url.origin === "null" ? "" : url.origin;
+  } catch {
+    return "";
+  }
+}
+
+async function activeApprovalContext(): Promise<ApprovalContext> {
+  const account = await getActiveAccount();
+  if (!account) throw new Error("No active account");
+  const summary = await getActiveWalletSummary();
+  return { account, walletName: summary?.name || "" };
+}
+
+async function assertActiveApprovalContext(context: ApprovalContext): Promise<void> {
+  const active = await getActiveAccount();
+  if (!matchesActiveApprovalContext(active, context)) {
+    throw new Error("Active account changed. Reopen the request to approve the current account.");
+  }
+}
+
+function matchesActiveApprovalContext(active: PublicAccount | undefined, context: ApprovalContext): boolean {
+  return Boolean(active && active.address === context.account.address && active.network === context.account.network);
+}
+
+function isApprovalPageSender(sender: browser.runtime.MessageSender): boolean {
+  if (!sender) return false;
+  if (sender.id && sender.id !== browser.runtime.id) return false;
+  const approvalUrl = browser.runtime.getURL("approval.html");
+  return (
+    typeof sender.url === "string" &&
+    (sender.url === approvalUrl || sender.url.startsWith(`${approvalUrl}?`) || sender.url.startsWith(`${approvalUrl}#`))
+  );
+}
+
+function isExtensionPageSender(sender: browser.runtime.MessageSender): boolean {
+  if (!sender) return false;
+  if (sender.id && sender.id !== browser.runtime.id) return false;
+  if (!sender.url) return false;
+  return sender.url.startsWith(browser.runtime.getURL(""));
+}
+
+function closeApprovalWindow(pending: PendingApproval): void {
+  if (pending.windowId === undefined) return;
+  const windowId = pending.windowId;
+  pending.windowId = undefined;
+  browser.windows.remove(windowId).catch(() => {});
+}
+
+function rejectApproval(id: string, error: Error, closeWindow = false): boolean {
+  const pending = pendingApprovals.get(id);
+  if (!pending) return false;
+  pendingApprovals.delete(id);
+  if (closeWindow) closeApprovalWindow(pending);
+  pending.reject(error);
+  return true;
+}
+
+function assertApprovalRequestAllowed(origin: string): void {
+  if (!origin) throw new Error("Unable to determine site origin");
+  const now = Date.now();
+  const recent = (approvalRequestsByOrigin.get(origin) ?? []).filter(
+    (timestamp) => now - timestamp < APPROVAL_RATE_WINDOW_MS
+  );
+  if (recent.length >= MAX_APPROVAL_REQUESTS_PER_MINUTE) {
+    throw new Error("Too many approval requests. Try again shortly.");
+  }
+  if ([...pendingApprovals.values()].some((pending) => pending.origin === origin)) {
+    throw new Error("An approval request is already open for this site");
+  }
+  if (pendingApprovals.size >= MAX_PENDING_APPROVALS) {
+    throw new Error("Too many approval requests are open");
+  }
+  recent.push(now);
+  approvalRequestsByOrigin.set(origin, recent);
+}
+
+async function rejectStaleApprovalContexts(): Promise<void> {
+  if (!pendingApprovals.size) return;
+  const active = await getActiveAccount();
+  for (const [id, pending] of [...pendingApprovals]) {
+    if (!pending.context || matchesActiveApprovalContext(active, pending.context)) continue;
+    rejectApproval(id, new Error("Active account changed. Reopen the request to approve the current account."), true);
+  }
+}
+
+browser.windows.onRemoved.addListener((windowId) => {
+  for (const [id, pending] of pendingApprovals) {
+    if (pending.windowId !== windowId) continue;
+    pendingApprovals.delete(id);
+    pending.reject(new Error("Approval window was closed"));
+    break;
+  }
+});
+
+browser.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local" || !("adicity.vault" in changes)) return;
+  void rejectStaleApprovalContexts();
+});
+
+async function credentialsFor(requested: unknown, password: unknown, context: ApprovalContext) {
+  if (typeof password !== "string" || !password) throw new Error("Wallet password is required");
+  if (requested !== undefined && requested !== null && requested !== "" && requested !== context.account.network) {
+    throw new Error("Requested network does not match the active account");
+  }
+  return getSigningCredentialsForAddress(password, context.account.address, context.account.network);
+}
+
+async function withNonceForSend<T>(
+  params: any,
+  account: SigningCredentials,
+  network: Parameters<typeof withPendingNonce>[2],
+  run: (nonce: any) => Promise<T>
+): Promise<T> {
+  if (params.nonce !== undefined && params.nonce !== null && params.nonce !== "") return run(params.nonce);
+  return withPendingNonce(account.address, account.network, network, run);
+}
+
+async function deployContract(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  if (!params.name || !params.clarityCode) throw new Error("Contract name and code are required");
+  if (!isValidContractName(String(params.name))) throw new Error("Invalid contract name");
+  return withNonceForSend(params, account, network, async (nonce) => {
+    const build = (fee: bigint) =>
+      makeContractDeploy({
+        contractName: params.name,
+        codeBody: params.clarityCode,
+        senderKey: account.privateKey,
+        network: network,
+        fee,
+        nonce,
+      });
+    let tx = await build(0n);
+    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
+    tx = await build(fee);
+    return broadcastStacksTransaction(tx, network);
+  });
+}
+
+
+async function transferSip9Nft(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  const { contract, assetName } = parseNftAssetIdentifier(params.asset);
+  const { address: contractAddress, name: contractName } = parseContract(contract, account.network);
+  const tokenId = parseUintClarityValue(params.assetId);
+  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
+  return withNonceForSend(params, account, network, async (nonce) => {
+    const build = (fee: bigint) =>
+      makeContractCall({
+        contractAddress,
+        contractName,
+        functionName: "transfer",
+        functionArgs: [Cl.uint(tokenId), Cl.principal(account.address), Cl.principal(params.recipient)],
+        senderKey: account.privateKey,
+        network: network,
+        fee,
+        nonce,
+        postConditions: [
+          Pc.principal(account.address)
+            .willSendAsset()
+            .nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId)),
+        ],
+        postConditionMode: PostConditionMode.Deny,
+      });
+    let tx = await build(0n);
+    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
+    tx = await build(fee);
+    return broadcastStacksTransaction(tx, network);
+  });
+}
+
+async function sendStx(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
+  const amount = BigInt(params.amount);
+  const memo = params.memo ? String(params.memo).slice(0, 34) : undefined;
+  return withNonceForSend(params, account, network, async (nonce) => {
+    const build = (fee: bigint) =>
+      makeSTXTokenTransfer({
+        recipient: params.recipient,
+        amount,
+        memo,
+        senderKey: account.privateKey,
+        network: network,
+        fee,
+        nonce,
+      });
+    let tx = await build(0n);
+    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
+    tx = await build(fee);
+    return broadcastStacksTransaction(tx, network);
+  });
+}
+
+async function sendSip10(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  const asset = String(params.asset);
+  const [contractPart, assetName] = asset.split("::");
+  if (!assetName) throw new Error("Invalid SIP-010 asset identifier");
+  const { address: contractAddress, name: contractName } = parseContract(contractPart || "", account.network);
+  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
+  const amount = BigInt(params.amount);
+  const postCondition = Pc.principal(account.address).willSendEq(amount).ft(`${contractAddress}.${contractName}`, assetName);
+  return withNonceForSend(params, account, network, async (nonce) => {
+    const build = (fee: bigint) =>
+      makeContractCall({
+        contractAddress,
+        contractName,
+        functionName: "transfer",
+        functionArgs: [Cl.uint(amount), Cl.principal(account.address), Cl.principal(params.recipient), Cl.none()],
+        senderKey: account.privateKey,
+        network: network,
+        fee,
+        nonce,
+        postConditions: [postCondition],
+        postConditionMode: PostConditionMode.Deny,
+      });
+    let tx = await build(0n);
+    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
+    tx = await build(fee);
+    return broadcastStacksTransaction(tx, network);
+  });
+}
+
+async function callContract(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  const { address: contractAddress, name: contractName } = parseContract(String(params.contract), account.network);
+  const args = (params.functionArgs || []).map((hex: string) => deserializeCV(hex));
+  const postConditions = parsePostConditions(params.postConditions);
+  const postConditionMode = parsePostConditionMode(params.postConditionMode);
+  return withNonceForSend(params, account, network, async (nonce) => {
+    const build = (fee: bigint) =>
+      makeContractCall({
+        contractAddress,
+        contractName,
+        functionName: params.functionName,
+        functionArgs: args,
+        senderKey: account.privateKey,
+        network: network,
+        fee,
+        nonce,
+        postConditions,
+        postConditionMode,
+      });
+    let tx = await build(0n);
+    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
+    tx = await build(fee);
+    return broadcastStacksTransaction(tx, network);
+  });
+}
+
+async function signHash(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const hash = String(params.hash || "").replace(/^0x/, "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Hash must be 32 bytes of hexadecimal");
+  const signature = signMessageHashRsv({ messageHash: hash, privateKey: account.privateKey });
+  return { signature, publicKey: account.publicKey };
+}
+
+async function signMessage(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  if (params.messageType === "structured") {
+    if (!params.domain || !params.message) throw new Error("Structured message and domain are required");
+    const signature = signStructuredData({
+      domain: deserializeCV(params.domain),
+      message: deserializeCV(params.message),
+      privateKey: account.privateKey,
+    });
+    return { signature, publicKey: account.publicKey };
+  }
+  const signature = signMessageHashRsv({
+    messageHash: (() => { const value: any = hashMessage(String(params.message)); return typeof value === "string" ? value : Array.from(value as Uint8Array).map((byte) => byte.toString(16).padStart(2, "0")).join(""); })(),
+    privateKey: account.privateKey,
+  });
+  return { signature, publicKey: account.publicKey };
+}
+
+async function signTx(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const raw = params.transaction || params.txHex;
+  if (!raw) throw new Error("Missing transaction");
+  const tx = deserializeTransaction(raw);
+  const network = await getStacksNetwork(account.network);
+  if (String(tx.chainId) !== String(network.chainId)) throw new Error("Transaction network does not match the active account");
+  const signer = new TransactionSigner(tx);
+  signer.signOrigin(account.privateKey);
+  const signed = signer.transaction;
+  return { transaction: serializeTransaction(signed), txHex: serializeTransaction(signed) };
+}
+
+function requestApproval(method: string, params: any, origin: string, context: ApprovalContext): Promise<ApprovalOverrides> {
+  try {
+    assertApprovalRequestAllowed(origin);
+  } catch (error) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+  }
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    pendingApprovals.set(id, { method, params, origin, context, resolve, reject });
+    browser.windows
+      .create({
+        url: browser.runtime.getURL(`approval.html?id=${encodeURIComponent(id)}`),
+        type: "popup",
+        width: 420,
+        height: 620,
+      })
+      .then((window) => {
+        if (window?.id === undefined) return;
+        const pending = pendingApprovals.get(id);
+        if (!pending) {
+          browser.windows.remove(window.id).catch(() => {});
+          return;
+        }
+        pending.windowId = window.id;
+      })
+      .catch((error) => {
+        rejectApproval(id, error instanceof Error ? error : new Error(String(error)));
+      });
+    setTimeout(() => {
+      rejectApproval(id, new Error("Approval timed out"), true);
+    }, APPROVAL_TIMEOUT_MS);
+  });
+}
+
+async function handleProvider(method: string, params: any, origin = "") {
+  if (method === "getInfo") return { name: "Adicity", version: VERSION };
+  if (method === "supportedMethods") return [...SUPPORTED_METHODS];
+  if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) throw new Error(`Unsupported method: ${method}`);
+
+  const context = await activeApprovalContext();
+  if (APPROVAL_METHODS.has(method)) {
+    if (!(await hasConnectedSitePermission(origin, context.account))) {
+      throw new Error("Site is not connected to the active account");
+    }
+    const overrides = await requestApproval(method, params, origin, context);
+    params = { ...params, ...overrides };
+    if (overrides.feePriority && !overrides.fee) delete params.fee;
+    if (!(await hasConnectedSitePermission(origin, context.account))) {
+      throw new Error("Site connection was revoked");
+    }
+  }
+  if (CONNECT_METHODS.has(method)) {
+    if (!(await hasConnectedSitePermission(origin, context.account))) {
+      await requestApproval(method, params, origin, context);
+      await addConnectedSitePermission(origin, context.account);
+    }
+  }
+  switch (method) {
+    case "stx_getAddresses":
+    case "getAddresses": {
+      const account = context.account;
+      const addresses = [{
+        address: account.address,
+        publicKey: account.publicKey,
+        derivationPath: account.path || "",
+      }];
+      return method === "getAddresses" ? { addresses } : addresses;
+    }
+    case "stx_transferStx":
+      return sendStx(params, context);
+    case "stx_transferSip10Ft":
+      return sendSip10(params, context);
+    case "stx_transferSip9Nft":
+      return transferSip9Nft(params, context);
+    case "stx_callContract":
+      return callContract(params, context);
+    case "stx_signMessage":
+      return signMessage(params, context);
+    case "stx_deployContract":
+      return deployContract(params, context);
+    case "stx_signStructuredMessage":
+      return signMessage({ ...params, messageType: "structured" }, context);
+    case "stx_signHash":
+      return signHash(params, context);
+    case "stx_signTransaction":
+      return signTx(params, context);
+    default:
+      throw new Error(`Unsupported method: ${method}`);
+  }
+}
+
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  (async () => {
+    try {
+      if (APPROVAL_PAGE_MESSAGE_TYPES.has(message?.type) && !isApprovalPageSender(sender)) {
+        throw new Error("Unauthorized approval message");
+      }
+      if (message?.type === "SAFE_REMOTE_FETCH") {
+        if (!isExtensionPageSender(sender)) throw new Error("Unauthorized remote fetch request");
+        sendResponse({ result: await handleRemoteFetch(message.url, message.kind) });
+        return;
+      }
+      if (message?.type === "GET_APPROVAL") {
+        const pending = pendingApprovals.get(message.id);
+        if (!pending) throw new Error("Approval request not found or expired");
+        sendResponse({
+          request: {
+            method: pending.method,
+            params: jsonSafe(pending.params),
+            origin: pending.origin,
+            account: pending.context?.account ?? null,
+            walletName: pending.context?.walletName ?? "",
+          },
+        });
+        return;
+      }
+      if (message?.type === "PREVIEW_APPROVAL") {
+        const pending = pendingApprovals.get(message.id);
+        if (!pending) throw new Error("Approval request not found or expired");
+        if (!APPROVAL_METHODS.has(pending.method)) throw new Error("Preview is not available for this request");
+        if (!pending.context) throw new Error("Approval account context is missing");
+        const preview = await buildTransactionPreview(pending.method, pending.params, {
+          fee: typeof message.fee === "string" && message.fee ? message.fee : undefined,
+          feePriority: ["low", "standard", "high"].includes(message.feePriority) ? message.feePriority : undefined,
+          account: pending.context.account,
+          walletName: pending.context.walletName,
+        });
+        sendResponse({ preview });
+        return;
+      }
+      if (message?.type === "APPROVE") {
+        const pending = pendingApprovals.get(message.id);
+        if (!pending) throw new Error("Approval request not found or expired");
+        if (!pending.context) throw new Error("Approval account context is missing");
+        try {
+          await assertActiveApprovalContext(pending.context);
+        } catch (error) {
+          rejectApproval(message.id, error instanceof Error ? error : new Error(String(error)), true);
+          throw error;
+        }
+        const overrides: ApprovalOverrides = {};
+        if (message.fee !== undefined && message.fee !== null && message.fee !== "") overrides.fee = String(message.fee);
+        if (message.nonce !== undefined && message.nonce !== null && message.nonce !== "") overrides.nonce = String(message.nonce);
+        if (["low", "standard", "high"].includes(message.feePriority)) overrides.feePriority = message.feePriority;
+        if (APPROVAL_METHODS.has(pending.method)) {
+          const password = typeof message.password === "string" ? message.password : "";
+          if (!password) throw new Error("Wallet password is required");
+          await verifyVaultPassword(password);
+          overrides.password = password;
+        }
+        pendingApprovals.delete(message.id);
+        pending.resolve(overrides);
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message?.type === "REJECT") {
+        const pending = pendingApprovals.get(message.id);
+        if (!pending) throw new Error("Approval request not found or expired");
+        pendingApprovals.delete(message.id);
+        pending.reject(new Error("User rejected the request"));
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message?.type === "ADICITY_RPC") {
+        try {
+          const origin = senderOrigin(sender);
+          if (!origin) throw new Error("Unable to determine site origin");
+          const result = await handleProvider(message.method, message.params || {}, origin);
+          sendResponse({ result });
+        } catch (error) {
+          sendResponse(error instanceof Error ? { error: { code: -32603, message: error.message } } : { error: { code: -32603, message: String(error) } });
+        }
+        return;
+      }
+      throw new Error("Unknown message");
+    } catch (error) {
+      sendResponse({ error: { code: -32603, message: error instanceof Error ? error.message : String(error) } });
+    }
+  })();
+  return true;
+});

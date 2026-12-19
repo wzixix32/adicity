@@ -1,0 +1,36 @@
+{
+  "name": "adicity-wallet",
+  "version": "1.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "description": "A Stacks wallet extension for Chromium and Firefox",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.popup.json",
+    "typecheck:popup": "tsc -p tsconfig.popup.json",
+    "test": "npm run build && node --test tests/address.test.mjs tests/address-book.test.mjs tests/wallet.test.mjs tests/avatar-hash.test.mjs tests/activity.test.mjs tests/send-preview.test.mjs tests/nonce-manager.test.mjs tests/site-permissions.test.mjs tests/rpc.test.mjs tests/gateways.test.mjs tests/metadata.test.mjs tests/nft-cache.test.mjs tests/metadata-cache.test.mjs tests/remote-fetch.test.mjs tests/clarity-cache.test.mjs tests/popup-api.test.mjs tests/popup-symbols.test.mjs tests/i18n.test.mjs tests/styles.test.mjs",
+    "build": "node scripts/build.mjs",
+    "package": "python3 scripts/package.py",
+    "release": "npm run typecheck && npm test && npm run package"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.7.1",
+    "@scure/base": "^1.2.6",
+    "@scure/bip32": "^1.6.2",
+    "@scure/bip39": "^2.5.0",
+    "@stacks/clarinet-sdk-browser": "4.3.0",
+    "@stacks/clarinet-sdk-wasm-browser": "4.3.0",
+    "@stacks/network": "^7.8.0",
+    "@stacks/transactions": "^7.8.0",
+    "@stacks/wallet-sdk": "^7.8.0"
+  },
+  "devDependencies": {
+    "@types/firefox-webext-browser": "^143.0.1",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^5.7.2"
+  }
+}

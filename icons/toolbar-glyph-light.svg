@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Adicity">
+  <defs>
+    <mask id="glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#000000"/>
+      <g stroke-linejoin="round">
+        <polygon points="64,102 30,43 98,43" fill="#ffffff" stroke="#ffffff" stroke-width="8"/>
+        <polygon points="64,26 98,85 30,85" fill="#000000" stroke="#000000" stroke-width="18"/>
+        <polygon points="64,26 98,85 30,85" fill="#ffffff" stroke="#ffffff" stroke-width="8"/>
+      </g>
+      <circle cx="64" cy="64" r="10.5" fill="#000000"/>
+    </mask>
+  </defs>
+  <g transform="translate(64 64) scale(1.15) translate(-64 -64)">
+    <rect width="128" height="128" fill="#fbfbfe" mask="url(#glyph)"/>
+  </g>
+</svg>

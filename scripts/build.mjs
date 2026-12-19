@@ -1,0 +1,112 @@
+import { build } from "esbuild";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+process.chdir(root);
+
+const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+for (const manifestFile of ["manifest.json", "manifest.firefox.json"]) {
+  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  if (manifest.version !== pkg.version) {
+    throw new Error(`${manifestFile} version ${manifest.version} does not match package.json version ${pkg.version}`);
+  }
+}
+
+const browserCompatBanner = "if (!globalThis.browser) globalThis.browser = globalThis.chrome;";
+
+const esmBundles = [
+  ["src/wallet.ts", "wallet-api"],
+  ["src/rpc.ts", "rpc-api"],
+  ["src/gateways.ts", "gateways-api"],
+  ["src/metadata.ts", "metadata-api"],
+  ["src/nft.ts", "nft-api"],
+  ["src/send.ts", "send-api"],
+  ["src/avatar-hash.ts", "avatar-hash-api"],
+  ["src/activity.ts", "activity-api"],
+  ["src/address-book.ts", "address-book-api"],
+  ["src/site-permissions.ts", "site-permissions-api"],
+  ["src/i18n.ts", "i18n-api"],
+  ["src/constants.ts", "constants-api"],
+  ["src/clarity-cache-api.ts", "clarity-cache-api"],
+  ["src/clarity-simulation-worker.ts", "clarity-simulation-worker"],
+];
+
+const iifeBundles = [
+  ["src/background.ts", "background.js"],
+  ["src/approval.ts", "approval.js"],
+  ["src/content.ts", "content.js"],
+  ["src/inpage.ts", "inpage.js"],
+];
+
+rmSync("chunks", { recursive: true, force: true });
+await build({
+  entryPoints: Object.fromEntries(esmBundles.map(([entry, name]) => [name, entry])),
+  outdir: ".",
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2022",
+  entryNames: "[name]",
+  chunkNames: "chunks/[name]-[hash]",
+  minify: true,
+  banner: { js: browserCompatBanner },
+  logLevel: "info",
+});
+await Promise.all(iifeBundles.map(([entry, outfile]) => build({
+  entryPoints: [entry],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "es2022",
+  outfile,
+  minify: true,
+  banner: { js: browserCompatBanner },
+  logLevel: "info",
+})));
+
+// Validate the popup bundle before staging.
+await build({
+  entryPoints: ["popup.js"],
+  bundle: true,
+  write: false,
+  format: "esm",
+  logLevel: "silent",
+});
+
+const commonFiles = [
+  "approval.html",
+  "approval.css",
+  "popup.html",
+  "popup.js",
+  "browser-compat.js",
+  "styles.css",
+  "qrcode.js",
+  "package.json",
+  "README.md",
+  "LICENSE",
+  "THIRD_PARTY_NOTICES.md",
+  ...esmBundles.map(([, name]) => `${name}.js`),
+  ...iifeBundles.map(([, outfile]) => outfile),
+];
+
+const wasmSource = "node_modules/@stacks/clarinet-sdk-wasm-browser/clarinet_sdk_bg.wasm";
+
+function stage(target, manifestFile) {
+  rmSync(target, { recursive: true, force: true });
+  mkdirSync(target, { recursive: true });
+  for (const file of commonFiles) cpSync(file, join(target, file));
+  if (existsSync("chunks")) cpSync("chunks", join(target, "chunks"), { recursive: true });
+  cpSync(wasmSource, join(target, "clarinet_sdk_bg.wasm"));
+  cpSync(manifestFile, join(target, "manifest.json"));
+  cpSync("icons", join(target, "icons"), { recursive: true });
+  cpSync("src", join(target, "src"), { recursive: true });
+}
+
+stage("dist-chromium", "manifest.json");
+stage("dist-firefox", "manifest.firefox.json");
+rmSync("dist-firefox/icons/chromium", { recursive: true, force: true });
+
+console.log(`Staged Adicity ${pkg.version} in dist-chromium/ and dist-firefox/`);

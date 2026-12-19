@@ -1,0 +1,761 @@
+import {
+  Cl,
+  Pc,
+  PostConditionMode,
+  addressFromVersionHash,
+  addressToString,
+  cvToString,
+  deserializeCV,
+  deserializeTransaction,
+  fetchAbi,
+  fetchNonce,
+  isContractCallPayload,
+  isSmartContractPayload,
+  isTokenTransferPayload,
+  makeUnsignedContractCall,
+  makeUnsignedContractDeploy,
+  makeUnsignedSTXTokenTransfer,
+  postConditionToHex,
+  serializeCV,
+  serializePostConditionWire,
+  wireToPostCondition,
+} from "@stacks/transactions";
+import type { StacksNetwork } from "@stacks/network";
+import { addressBookName, getAddressBookEntries, type AddressBookEntry } from "./address-book";
+import { formatTokenAmount, getStxBalance, readContract, unwrapClarity } from "./metadata";
+import { getRpcUrl, getStacksNetwork } from "./rpc";
+import { isValidContractName, parseContract } from "./address";
+import {
+  estimateTransactionFee,
+  parseCustomFee,
+  parseNftAssetIdentifier,
+  parsePostConditionMode,
+  parsePostConditions,
+  parseUintClarityValue,
+  type FeePriority,
+} from "./tx";
+import { getActiveAccount, getActiveWalletSummary, type Network, type PublicAccount } from "./wallet";
+import type { ClarityPostConditionMode, ClaritySimulationRequest } from "./clarity-simulation";
+
+export interface PreviewField {
+  label: string;
+  value: string;
+  sub?: string;
+  mono?: boolean;
+  subMono?: boolean;
+  multiline?: boolean;
+}
+
+export interface TransactionPreview {
+  fields: PreviewField[];
+  warnings: string[];
+  simulation?: ClaritySimulationRequest;
+}
+
+export interface PreviewOptions {
+  fee?: string;
+  feePriority?: FeePriority;
+  account?: PublicAccount;
+  walletName?: string;
+}
+
+interface TokenSummary {
+  symbol?: string;
+  name?: string;
+  decimals?: number;
+  balance?: string;
+}
+
+const METHOD_TITLES: Record<string, string> = {
+  stx_transferStx: "Transfer STX",
+  stx_transferSip10Ft: "Transfer token",
+  stx_transferSip9Nft: "Transfer collectible",
+  stx_callContract: "Call contract",
+  stx_deployContract: "Deploy contract",
+  stx_signMessage: "Sign message",
+  stx_signStructuredMessage: "Sign structured message",
+  stx_signTransaction: "Sign transaction",
+  stx_signHash: "Sign hash",
+};
+
+const POST_CONDITION_VERBS: Record<string, string> = {
+  eq: "sends exactly",
+  lte: "sends at most",
+  lt: "sends less than",
+  sent: "sends",
+  "not-sent": "does not send",
+};
+
+const tokenSummaryCache = new Map<string, { at: number; value: TokenSummary }>();
+const abiCache = new Map<string, { at: number; value: any | null }>();
+const CACHE_MS = 15_000;
+
+function field(label: string, value: string, options: Partial<PreviewField> = {}): PreviewField {
+  return { label, value, ...options };
+}
+
+function networkLabel(network: Network): string {
+  return network === "mainnet" ? "Mainnet" : "Testnet";
+}
+
+function stxText(value: bigint | string): string {
+  return formatTokenAmount(value, 6, { groupSeparator: true });
+}
+
+function tokenText(value: string | bigint, decimals: number, symbol = ""): string {
+  const amount = formatTokenAmount(value, decimals, { groupSeparator: true });
+  return symbol ? `${amount} ${symbol}` : amount;
+}
+
+function describeAddress(address: string, entries: AddressBookEntry[]): string {
+  const name = addressBookName(entries, address);
+  return name ? `${name} (${address})` : address;
+}
+
+function addressField(label: string, address: string, entries: AddressBookEntry[]): PreviewField {
+  const name = addressBookName(entries, address);
+  return name
+    ? field(label, name, { sub: address, subMono: true })
+    : field(label, address, { mono: true });
+}
+
+function clarityText(value: any, entries: AddressBookEntry[]): string {
+  if (value?.type === "address") {
+    const address = cvToString(value, "hex");
+    return describeAddress(address, entries);
+  }
+  return cvToString(value, "hex");
+}
+
+function describePostConditionMode(mode: "allow" | "deny"): string {
+  return mode === "allow" ? "Allow" : "Deny";
+}
+
+function formatPostCondition(postCondition: any, entries: AddressBookEntry[], tokens?: Map<string, TokenSummary>): string {
+  const actor = describeAddress(String(postCondition.address || ""), entries);
+  const verb = POST_CONDITION_VERBS[postCondition.condition] || `condition (${String(postCondition.condition)})`;
+  if (postCondition.type === "stx-postcondition") {
+    return `${actor} ${verb} ${stxText(postCondition.amount)} STX`;
+  }
+  if (postCondition.type === "ft-postcondition") {
+    const asset = String(postCondition.asset || "");
+    const summary = tokens?.get(asset);
+    const assetName = asset.split("::")[1] || "";
+    const amount = summary?.decimals !== undefined
+      ? formatTokenAmount(postCondition.amount, summary.decimals, { groupSeparator: true })
+      : String(postCondition.amount);
+    return `${actor} ${verb} ${amount} ${summary?.symbol || assetName} (${asset})`;
+  }
+  if (postCondition.type === "nft-postcondition") {
+    const assetId = postCondition.assetId !== undefined ? clarityText(postCondition.assetId, entries) : "";
+    return `${actor} ${verb} ${String(postCondition.asset || "")}${assetId ? ` #${assetId}` : ""}`;
+  }
+  return `${actor} ${verb}`;
+}
+
+async function loadPostConditionTokens(
+  postConditions: any[],
+  account: PublicAccount,
+  network: Network
+): Promise<Map<string, TokenSummary>> {
+  const assets = [...new Set(postConditions
+    .filter((item) => item?.type === "ft-postcondition" && typeof item.asset === "string")
+    .map((item) => String(item.asset)))].slice(0, 5);
+  const entries = await Promise.all(assets.map(async (asset) => {
+    const [contractPart] = asset.split("::");
+    if (!contractPart) return null;
+    try {
+      const { address, name } = parseContract(contractPart, network);
+      return [asset, await readTokenSummary(`${address}.${name}`, account.address, network)] as const;
+    } catch {
+      return null;
+    }
+  }));
+  return new Map(entries.filter((entry): entry is readonly [string, TokenSummary] => Boolean(entry)));
+}
+
+async function readTokenSummary(contract: string, owner: string, network: Network): Promise<TokenSummary> {
+  const key = `${network}:${contract}:${owner}`;
+  const cached = tokenSummaryCache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  const readValue = async (functionName: string, args: any[] = []) => {
+    try {
+      return unwrapClarity(await readContract(contract, functionName, args, owner, network));
+    } catch {
+      return undefined;
+    }
+  };
+  const [symbolRaw, nameRaw, decimalsRaw, balanceRaw] = await Promise.all([
+    readValue("get-symbol"),
+    readValue("get-name"),
+    readValue("get-decimals"),
+    readValue("get-balance", [Cl.principal(owner)]),
+  ]);
+  const decimals = Number(decimalsRaw);
+  const summary: TokenSummary = {
+    symbol: typeof symbolRaw === "string" ? symbolRaw : undefined,
+    name: typeof nameRaw === "string" ? nameRaw : undefined,
+    decimals: Number.isInteger(decimals) && decimals >= 0 ? decimals : undefined,
+    balance: balanceRaw === undefined || balanceRaw === null ? undefined : String(balanceRaw),
+  };
+  tokenSummaryCache.set(key, { at: Date.now(), value: summary });
+  return summary;
+}
+
+async function loadContractAbi(contractAddress: string, contractName: string, network: Network): Promise<any | null> {
+  const key = `${network}:${contractAddress}.${contractName}`;
+  const cached = abiCache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  try {
+    const abi = await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) } as any);
+    abiCache.set(key, { at: Date.now(), value: abi });
+    return abi;
+  } catch {
+    abiCache.set(key, { at: Date.now(), value: null });
+    return null;
+  }
+}
+
+function abiArgsFor(abi: any, functionName: string): any[] {
+  const fn = Array.isArray(abi?.functions) ? abi.functions.find((item: any) => item.name === functionName) : null;
+  return Array.isArray(fn?.args) ? fn.args : [];
+}
+
+function formatAbiType(type: any): string {
+  if (typeof type === "string") return type;
+  if (!type || typeof type !== "object") return "value";
+  if ("optional" in type) return `(optional ${formatAbiType(type.optional)})`;
+  if ("buffer" in type) return `(buff ${type.buffer?.length ?? "?"})`;
+  if ("list" in type) return `(list ${type.list?.length ?? "?"} ${formatAbiType(type.list?.type)})`;
+  if ("tuple" in type) {
+    const fields = Array.isArray(type.tuple) ? type.tuple.map((item: any) => `(${item.name} ${formatAbiType(item.type)})`).join(" ") : "";
+    return `(tuple ${fields})`;
+  }
+  if ("response" in type) return `(response ${formatAbiType(type.response?.ok)} ${formatAbiType(type.response?.err)})`;
+  if ("string-ascii" in type) return `(string-ascii ${type["string-ascii"]?.length ?? "?"})`;
+  if ("string-utf8" in type) return `(string-utf8 ${type["string-utf8"]?.length ?? "?"})`;
+  if ("principal" in type) return "principal";
+  return "value";
+}
+
+function argumentLines(values: any[], abiArgs: any[], entries: AddressBookEntry[]): string {
+  if (!values.length) return "None";
+  return values.map((value, index) => {
+    const abiArg = abiArgs[index];
+    const name = abiArg?.name || `Argument ${index + 1}`;
+    const type = abiArg?.type ? formatAbiType(abiArg.type) : value?.type || "value";
+    const typeLabel = type.startsWith("(") ? type : `(${type})`;
+    return `${name} ${typeLabel}: ${clarityText(value, entries)}`;
+  }).join("\n");
+}
+
+function parseRequestArgs(values: unknown): any[] {
+  if (!Array.isArray(values)) return [];
+  return values.map((value) => deserializeCV(String(value)));
+}
+
+function resolveFeeChoice(params: any, options: PreviewOptions): { kind: "custom"; fee: bigint } | { kind: "priority"; priority: FeePriority } {
+  if (options.fee !== undefined && options.fee !== null) {
+    const fee = parseCustomFee(options.fee);
+    if (fee !== null) return { kind: "custom", fee };
+  }
+  if (options.feePriority === "low" || options.feePriority === "standard" || options.feePriority === "high") {
+    return { kind: "priority", priority: options.feePriority };
+  }
+  if (params?.fee !== undefined && params?.fee !== null && params?.fee !== "") {
+    const fee = parseCustomFee(params.fee);
+    if (fee !== null) return { kind: "custom", fee };
+  }
+  const priority = params?.feePriority === "standard" || params?.feePriority === "high" ? params.feePriority : "low";
+  return { kind: "priority", priority };
+}
+
+async function buildUnsignedTransaction(method: string, params: any, account: PublicAccount, network: StacksNetwork): Promise<any> {
+  let nonce = 0n;
+  if (params?.nonce !== undefined && params?.nonce !== null && params?.nonce !== "") {
+    nonce = BigInt(params.nonce);
+  } else {
+    try {
+      nonce = await fetchNonce({ address: account.address, network });
+    } catch {
+      nonce = 0n;
+    }
+  }
+  const common = { publicKey: account.publicKey, fee: 0n, nonce, network } as any;
+  if (method === "stx_transferStx") {
+    return makeUnsignedSTXTokenTransfer({
+      recipient: String(params?.recipient ?? ""),
+      amount: BigInt(params?.amount ?? 0),
+      memo: params?.memo ? String(params.memo).slice(0, 34) : undefined,
+      ...common,
+    });
+  }
+  if (method === "stx_transferSip10Ft") {
+    const raw = String(params?.asset ?? "");
+    const [contractPart, assetName] = raw.split("::");
+    if (!assetName) throw new Error("Invalid SIP-010 asset identifier");
+    const { address: contractAddress, name: contractName } = parseContract(contractPart || "", account.network);
+    const amount = BigInt(params?.amount ?? 0);
+    return makeUnsignedContractCall({
+      contractAddress,
+      contractName,
+      functionName: "transfer",
+      functionArgs: [Cl.uint(amount), Cl.principal(account.address), Cl.principal(String(params?.recipient ?? "")), Cl.none()],
+      postConditions: [Pc.principal(account.address).willSendEq(amount).ft(contractPart as `${string}.${string}`, assetName)],
+      postConditionMode: PostConditionMode.Deny,
+      ...common,
+    });
+  }
+  if (method === "stx_transferSip9Nft") {
+    const { contract, assetName } = parseNftAssetIdentifier(params?.asset);
+    const { address: contractAddress, name: contractName } = parseContract(contract, account.network);
+    const tokenId = parseUintClarityValue(params?.assetId);
+    return makeUnsignedContractCall({
+      contractAddress,
+      contractName,
+      functionName: "transfer",
+      functionArgs: [Cl.uint(tokenId), Cl.principal(account.address), Cl.principal(String(params?.recipient ?? ""))],
+      postConditions: [Pc.principal(account.address).willSendAsset().nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId))],
+      postConditionMode: PostConditionMode.Deny,
+      ...common,
+    });
+  }
+  if (method === "stx_callContract") {
+    const { address: contractAddress, name: contractName } = parseContract(String(params?.contract ?? ""), account.network);
+    return makeUnsignedContractCall({
+      contractAddress,
+      contractName,
+      functionName: String(params?.functionName ?? ""),
+      functionArgs: parseRequestArgs(params?.functionArgs),
+      postConditions: parsePostConditions(params?.postConditions),
+      postConditionMode: parsePostConditionMode(params?.postConditionMode),
+      ...common,
+    });
+  }
+  if (method === "stx_deployContract") {
+    if (!params?.name || !params?.clarityCode) throw new Error("Contract name and code are required");
+    if (!isValidContractName(String(params.name))) throw new Error("Invalid contract name");
+    return makeUnsignedContractDeploy({
+      contractName: String(params.name),
+      codeBody: String(params.clarityCode),
+      ...common,
+    });
+  }
+  throw new Error(`Unsupported transaction simulation method: ${method}`);
+}
+
+async function estimatePreviewFee(
+  method: string,
+  params: any,
+  account: PublicAccount,
+  stacksNetwork: StacksNetwork,
+  options: PreviewOptions
+): Promise<{ fee?: bigint; field?: PreviewField; warnings: string[] }> {
+  const warnings: string[] = [];
+  const choice = resolveFeeChoice(params, options);
+  let fee: bigint | undefined;
+  if (choice.kind === "custom") {
+    fee = choice.fee;
+  } else {
+    try {
+      const transaction = await buildUnsignedTransaction(method, params, account, stacksNetwork);
+      fee = await estimateTransactionFee(transaction, stacksNetwork, choice.priority);
+    } catch {
+      warnings.push("Unable to estimate the network fee.");
+    }
+  }
+  if (fee === undefined) return { warnings };
+  return {
+    fee,
+    field: field("Network fee", `${stxText(fee)} STX`, { sub: choice.kind === "custom" ? "Custom" : "Estimated" }),
+    warnings,
+  };
+}
+
+async function stxAfterField(
+  account: PublicAccount,
+  network: Network,
+  fee: bigint,
+  amount: bigint,
+  warnings: string[]
+): Promise<PreviewField | null> {
+  try {
+    const balance = await getStxBalance(account.address, network);
+    const before = BigInt(balance.microStx);
+    const after = before - fee - amount;
+    if (after < 0n) warnings.push(amount > 0n ? "Insufficient STX for amount and fee." : "Insufficient STX for the network fee.");
+    return field("STX after", `${stxText(before)} → ${stxText(after)} STX`);
+  } catch {
+    return null;
+  }
+}
+
+function parseForegroundAsset(value: unknown): { contract: string; assetName: string } {
+  const raw = String(value ?? "");
+  const separator = raw.indexOf("::");
+  if (separator <= 0) throw new Error("Invalid SIP-010 asset identifier");
+  const contract = raw.slice(0, separator).trim();
+  const assetName = raw.slice(separator + 2).trim();
+  const [contractAddress, contractName] = contract.split(".");
+  if (!contractAddress || !contractName || !assetName) throw new Error("Invalid SIP-010 asset identifier");
+  return { contract, assetName };
+}
+
+function accountFields(account: PublicAccount): PreviewField[] {
+  return [field("Account", account.name, { sub: account.address, subMono: true })];
+}
+
+function commonFields(method: string, params: any, account: PublicAccount, walletName: string): PreviewField[] {
+  const title = method === "stx_signMessage" && params?.messageType === "structured" ? "Sign structured message" : METHOD_TITLES[method] || method;
+  const fields: PreviewField[] = [field("Method", title)];
+  if (walletName) fields.push(field("Wallet", walletName));
+  fields.push(field("Network", networkLabel(account.network)));
+  fields.push(...accountFields(account));
+  return fields;
+}
+
+function assertRequestNetwork(params: any, account: PublicAccount): void {
+  const requested = params?.network;
+  if (requested === undefined || requested === null || requested === "") return;
+  if (requested !== account.network) throw new Error("Requested network does not match the active account");
+}
+
+async function previewTransferStx(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  const recipient = String(params?.recipient ?? "");
+  const amount = BigInt(params?.amount ?? 0);
+  fields.push(addressField("Recipient", recipient, await getAddressBookEntries()));
+  fields.push(field("Amount", `${stxText(amount)} STX`));
+  if (params?.memo) fields.push(field("Memo", String(params.memo).slice(0, 34)));
+  const fee = await estimatePreviewFee("stx_transferStx", params, account, stacksNetwork, options);
+  if (fee.field) fields.push(fee.field);
+  warnings.push(...fee.warnings);
+  if (fee.fee !== undefined) {
+    const after = await stxAfterField(account, account.network, fee.fee, amount, warnings);
+    if (after) fields.push(after);
+  }
+}
+
+async function previewTransferToken(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  const entries = await getAddressBookEntries();
+  const { contract, assetName } = parseForegroundAsset(params?.asset);
+  const amount = BigInt(params?.amount ?? 0);
+  const [summary, fee] = await Promise.all([
+    readTokenSummary(contract, account.address, account.network),
+    estimatePreviewFee("stx_transferSip10Ft", params, account, stacksNetwork, options),
+  ]);
+  const symbol = summary.symbol || assetName;
+  const decimals = summary.decimals;
+  fields.push(field("Asset", summary.symbol && summary.name ? `${summary.name} (${summary.symbol})` : symbol, { sub: contract, subMono: true }));
+  fields.push(addressField("Recipient", String(params?.recipient ?? ""), entries));
+  fields.push(field("Amount", decimals !== undefined ? tokenText(amount, decimals, summary.symbol || assetName) : `${String(amount)} (raw units)`));
+  if (fee.field) fields.push(fee.field);
+  warnings.push(...fee.warnings);
+  if (fee.fee !== undefined) {
+    const [stxAfter, tokenAfter] = await Promise.all([
+      stxAfterField(account, account.network, fee.fee, 0n, warnings),
+      (async (): Promise<PreviewField | null> => {
+        if (summary.balance === undefined || decimals === undefined) return null;
+        const before = BigInt(summary.balance);
+        const after = before - amount;
+        if (after < 0n) warnings.push("Insufficient token balance.");
+        return field(`${summary.symbol || assetName} after`, `${tokenText(before, decimals, summary.symbol || assetName)} → ${tokenText(after, decimals, summary.symbol || assetName)}`);
+      })(),
+    ]);
+    if (stxAfter) fields.push(stxAfter);
+    if (tokenAfter) fields.push(tokenAfter);
+  }
+}
+
+async function previewTransferNft(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  const entries = await getAddressBookEntries();
+  const { contract, assetName } = parseForegroundAsset(params?.asset);
+  const tokenId = parseUintClarityValue(params?.assetId);
+  fields.push(field("Collectible", assetName, { sub: contract, subMono: true }));
+  fields.push(field("Token ID", String(tokenId)));
+  fields.push(addressField("Recipient", String(params?.recipient ?? ""), entries));
+  const fee = await estimatePreviewFee("stx_transferSip9Nft", params, account, stacksNetwork, options);
+  if (fee.field) fields.push(fee.field);
+  warnings.push(...fee.warnings);
+  if (fee.fee !== undefined) {
+    const after = await stxAfterField(account, account.network, fee.fee, 0n, warnings);
+    if (after) fields.push(after);
+  }
+}
+
+async function previewContractCall(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  const entries = await getAddressBookEntries();
+  const [contractAddress, contractName] = String(params?.contract ?? "").split(".");
+  if (!contractAddress || !contractName) throw new Error("Invalid contract identifier");
+  const functionName = String(params?.functionName ?? "");
+  const args = parseRequestArgs(params?.functionArgs);
+  const postConditions = parsePostConditions(params?.postConditions);
+  const mode = parsePostConditionMode(params?.postConditionMode);
+  const [abi, fee, tokenMap] = await Promise.all([
+    loadContractAbi(contractAddress, contractName, account.network),
+    estimatePreviewFee("stx_callContract", params, account, stacksNetwork, options),
+    loadPostConditionTokens(postConditions, account, account.network),
+  ]);
+  fields.push(field("Contract", String(params?.contract ?? ""), { mono: true }));
+  if (functionName) fields.push(field("Function", functionName));
+  fields.push(field("Arguments", argumentLines(args, abiArgsFor(abi, functionName), entries), { multiline: true }));
+  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode === PostConditionMode.Allow ? "allow" : "deny")}` }));
+  if (fee.field) fields.push(fee.field);
+  warnings.push(...fee.warnings);
+  if (mode === PostConditionMode.Allow) warnings.push("Post-condition mode allows the contract to move any of your assets.");
+}
+
+async function previewDeployContract(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  if (!params?.name || !params?.clarityCode) throw new Error("Contract name and code are required");
+  const code = String(params.clarityCode);
+  const bytes = new TextEncoder().encode(code).length;
+  fields.push(field("Contract Name", String(params.name)));
+  fields.push(field("Code Size", `${bytes} bytes`));
+  const fee = await estimatePreviewFee("stx_deployContract", params, account, stacksNetwork, options);
+  if (fee.field) fields.push(fee.field);
+  warnings.push(...fee.warnings);
+  if (fee.fee !== undefined) {
+    const after = await stxAfterField(account, account.network, fee.fee, 0n, warnings);
+    if (after) fields.push(after);
+  }
+}
+
+function previewSignMessage(params: any, method: string, fields: PreviewField[]): void {
+  const structured = method === "stx_signStructuredMessage" || params?.messageType === "structured";
+  if (structured) {
+    const domain = deserializeCV(String(params?.domain ?? ""));
+    const message = deserializeCV(String(params?.message ?? ""));
+    fields.push(field("Domain", cvToString(domain, "hex"), { mono: true, multiline: true }));
+    fields.push(field("Message", cvToString(message, "hex"), { mono: true, multiline: true }));
+    return;
+  }
+  fields.push(field("Message", String(params?.message ?? ""), { multiline: true }));
+}
+
+function rawPostConditionsFromTransaction(tx: any): any[] {
+  const values = Array.isArray(tx?.postConditions?.values) ? tx.postConditions.values : [];
+  return values.map((value: any) => {
+    try {
+      return wireToPostCondition(value);
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+}
+
+function transactionPayloadTitle(tx: any): string {
+  if (isTokenTransferPayload(tx.payload)) return "STX transfer";
+  if (isContractCallPayload(tx.payload)) return "Contract call";
+  if (isSmartContractPayload(tx.payload)) return "Contract deployment";
+  return "Transaction";
+}
+
+async function previewSignTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork): Promise<void> {
+  const raw = params?.transaction || params?.txHex;
+  if (!raw) throw new Error("Missing transaction");
+  const tx = deserializeTransaction(raw);
+  if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
+  const entries = await getAddressBookEntries();
+  const fee = tx.auth?.spendingCondition?.fee;
+  const nonce = tx.auth?.spendingCondition?.nonce;
+  fields.push(field("Type", transactionPayloadTitle(tx)));
+  if (fee !== undefined) fields.push(field("Network fee", `${stxText(fee)} STX`));
+  if (nonce !== undefined) fields.push(field("Nonce", String(nonce)));
+  const payload = tx.payload;
+  if (isTokenTransferPayload(payload)) {
+    const recipient = cvToString(payload.recipient, "tryAscii");
+    fields.push(addressField("Recipient", recipient, entries));
+    fields.push(field("Amount", `${stxText(payload.amount)} STX`));
+    const memo = payload.memo?.content;
+    if (memo) fields.push(field("Memo", String(memo)));
+  } else if (isContractCallPayload(payload)) {
+    const contractAddress = addressToString(payload.contractAddress as any);
+    const contractName = String(payload.contractName?.content ?? "");
+    const functionName = String(payload.functionName?.content ?? "");
+    const args = Array.isArray(payload.functionArgs) ? payload.functionArgs : [];
+    const abi = await loadContractAbi(contractAddress, contractName, account.network);
+    fields.push(field("Contract", `${contractAddress}.${contractName}`, { mono: true }));
+    fields.push(field("Function", functionName));
+    fields.push(field("Arguments", argumentLines(args, abiArgsFor(abi, functionName), entries), { multiline: true }));
+  } else if (isSmartContractPayload(payload)) {
+    const contractName = String(payload.contractName?.content ?? "");
+    const code = String(payload.codeBody?.content ?? "");
+    fields.push(field("Contract Name", contractName));
+    fields.push(field("Code Size", `${new TextEncoder().encode(code).length} bytes`));
+  }
+  const postConditions = rawPostConditionsFromTransaction(tx);
+  const tokenMap = await loadPostConditionTokens(postConditions, account, account.network);
+  const mode = tx.postConditionMode === PostConditionMode.Allow ? "allow" : "deny";
+  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
+  if (mode === "allow") warnings.push("Post-condition mode allows the contract to move any of your assets.");
+}
+
+function clarityPostConditionMode(mode: PostConditionMode): ClarityPostConditionMode {
+  if (mode === PostConditionMode.Allow) return "allow";
+  if (mode === PostConditionMode.Originator) return "originator";
+  return "deny";
+}
+
+async function buildClaritySimulationRequest(
+  method: string,
+  params: any,
+  account: PublicAccount,
+  stacksNetwork: StacksNetwork,
+): Promise<ClaritySimulationRequest | undefined> {
+  if (method === "stx_callContract") {
+    const { address, name } = parseContract(String(params?.contract ?? ""), account.network);
+    return {
+      kind: "call",
+      sender: account.address,
+      network: account.network,
+      apiUrl: await getRpcUrl(account.network),
+      contract: `${address}.${name}`,
+      functionName: String(params?.functionName ?? ""),
+      functionArgs: Array.isArray(params?.functionArgs) ? params.functionArgs.map((value: unknown) => String(value)) : [],
+      postConditions: Array.isArray(params?.postConditions) ? params.postConditions.map((value: unknown) => String(value)) : [],
+      postConditionMode: clarityPostConditionMode(parsePostConditionMode(params?.postConditionMode)),
+    };
+  }
+  if (method === "stx_transferSip10Ft") {
+    const raw = String(params?.asset ?? "");
+    const [contractPart, assetName] = raw.split("::");
+    if (!contractPart || !assetName) return undefined;
+    const { address, name } = parseContract(contractPart, account.network);
+    const amount = BigInt(params?.amount ?? 0);
+    const recipient = String(params?.recipient ?? "");
+    const postCondition = Pc.principal(account.address).willSendEq(amount).ft(`${address}.${name}`, assetName);
+    return {
+      kind: "call",
+      sender: account.address,
+      network: account.network,
+      apiUrl: await getRpcUrl(account.network),
+      contract: `${address}.${name}`,
+      functionName: "transfer",
+      functionArgs: [
+        serializeCV(Cl.uint(amount)),
+        serializeCV(Cl.principal(account.address)),
+        serializeCV(Cl.principal(recipient)),
+        serializeCV(Cl.none()),
+      ],
+      postConditions: [postConditionToHex(postCondition)],
+      postConditionMode: "deny",
+    };
+  }
+  if (method === "stx_transferSip9Nft") {
+    const { contract, assetName } = parseNftAssetIdentifier(params?.asset);
+    const { address, name } = parseContract(contract, account.network);
+    const tokenId = parseUintClarityValue(params?.assetId);
+    const recipient = String(params?.recipient ?? "");
+    const postCondition = Pc.principal(account.address).willSendAsset().nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId));
+    return {
+      kind: "call",
+      sender: account.address,
+      network: account.network,
+      apiUrl: await getRpcUrl(account.network),
+      contract: `${address}.${name}`,
+      functionName: "transfer",
+      functionArgs: [
+        serializeCV(Cl.uint(tokenId)),
+        serializeCV(Cl.principal(account.address)),
+        serializeCV(Cl.principal(recipient)),
+      ],
+      postConditions: [postConditionToHex(postCondition)],
+      postConditionMode: "deny",
+    };
+  }
+  if (method !== "stx_signTransaction") return undefined;
+  const raw = params?.transaction || params?.txHex;
+  if (!raw) return undefined;
+  let tx: any;
+  try {
+    tx = deserializeTransaction(String(raw));
+  } catch {
+    return undefined;
+  }
+  if (String(tx.chainId) !== String(stacksNetwork.chainId)) return undefined;
+  if (!isContractCallPayload(tx.payload)) return undefined;
+  const spendingCondition = tx.auth?.spendingCondition as { signer?: unknown; signature?: unknown; hashMode?: unknown } | undefined;
+  if (!spendingCondition || !("signature" in spendingCondition) || typeof spendingCondition.signer !== "string") return undefined;
+  let sender: string;
+  try {
+    sender = addressToString(addressFromVersionHash(stacksNetwork.addressVersion.singleSig, spendingCondition.signer));
+  } catch {
+    return undefined;
+  }
+  const payload = tx.payload;
+  const contractAddress = addressToString(payload.contractAddress as any);
+  const contractName = String(payload.contractName?.content ?? "");
+  const functionName = String(payload.functionName?.content ?? "");
+  const functionArgs = Array.isArray(payload.functionArgs) ? payload.functionArgs : [];
+  const postConditions = Array.isArray(tx.postConditions?.values) ? tx.postConditions.values : [];
+  return {
+    kind: "call",
+    sender,
+    network: account.network,
+    apiUrl: await getRpcUrl(account.network),
+    contract: `${contractAddress}.${contractName}`,
+    functionName,
+    functionArgs: functionArgs.map((value: any) => serializeCV(value)),
+    postConditions: postConditions.map((value: any) => serializePostConditionWire(value)),
+    postConditionMode: clarityPostConditionMode(tx.postConditionMode as PostConditionMode),
+  };
+}
+
+export async function buildTransactionPreview(method: string, params: any, options: PreviewOptions = {}): Promise<TransactionPreview> {
+  const account = options.account ?? await getActiveAccount();
+  if (!account) throw new Error("No active account");
+  assertRequestNetwork(params, account);
+  const walletName = options.walletName !== undefined ? options.walletName : (await getActiveWalletSummary())?.name || "";
+  const fields = commonFields(method, params, account, walletName);
+  const warnings: string[] = [];
+  const stacksNetwork = await getStacksNetwork(account.network);
+  switch (method) {
+    case "stx_transferStx":
+      await previewTransferStx(params, account, fields, warnings, options, stacksNetwork);
+      break;
+    case "stx_transferSip10Ft":
+      await previewTransferToken(params, account, fields, warnings, options, stacksNetwork);
+      break;
+    case "stx_transferSip9Nft":
+      await previewTransferNft(params, account, fields, warnings, options, stacksNetwork);
+      break;
+    case "stx_callContract":
+      await previewContractCall(params, account, fields, warnings, options, stacksNetwork);
+      break;
+    case "stx_deployContract":
+      await previewDeployContract(params, account, fields, warnings, options, stacksNetwork);
+      break;
+    case "stx_signMessage":
+    case "stx_signStructuredMessage":
+      previewSignMessage(params, method, fields);
+      break;
+    case "stx_signTransaction":
+      await previewSignTransaction(params, account, fields, warnings, stacksNetwork);
+      break;
+    case "stx_signHash":
+      fields.push(field("Hash", String(params?.hash ?? ""), { mono: true }));
+      break;
+    default:
+      throw new Error(`Unsupported method: ${method}`);
+  }
+  let simulation: ClaritySimulationRequest | undefined;
+  try {
+    simulation = await buildClaritySimulationRequest(method, params, account, stacksNetwork);
+  } catch {
+    simulation = undefined;
+  }
+  if (!simulation) {
+    let unexecutedContractCall = method === "stx_callContract";
+    if (method === "stx_signTransaction") {
+      try {
+        const raw = params?.transaction || params?.txHex;
+        unexecutedContractCall = Boolean(raw && isContractCallPayload(deserializeTransaction(String(raw)).payload));
+      } catch {
+        unexecutedContractCall = false;
+      }
+    }
+    if (unexecutedContractCall) warnings.push("Contract execution is not simulated.");
+  }
+  const preview: TransactionPreview = { fields, warnings: [...new Set(warnings)] };
+  if (simulation) preview.simulation = simulation;
+  return preview;
+}
