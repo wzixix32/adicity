@@ -8,7 +8,7 @@ This Privacy Policy is provided by the Adicity Wallet project and explains how t
 
 - Adicity Wallet stores an encrypted vault containing mnemonic wallets and imported private keys on your device. Your vault password and unencrypted secrets, such as your recovery phrase and private keys, are never sent off your device by Adicity Wallet.
 - Your settings, network configuration, address book entries, token and collectible lists, connected-site permissions, metadata and simulation caches, pending nonce records, and unlock expiry are stored in extension storage on your device.
-- You do not need to create an account with the developer to use Adicity Wallet. The extension contains no analytics, telemetry, advertising, or tracking code.
+- You do not need to create an account to use Adicity Wallet. The extension contains no analytics, telemetry, advertising, or tracking code.
 
 ## Data sent to blockchain and metadata services
 
@@ -31,7 +31,7 @@ This Privacy Policy is provided by the Adicity Wallet project and explains how t
 
 ## Changes and contact
 
-This policy may be updated; the latest version will be posted on this page. For privacy questions or requests, contact us through the support contact shown on the extension's Firefox Add-ons (AMO) listing. For general, non-sensitive questions, you can also open an issue in the Adicity Wallet GitHub repository.
+This policy may be updated; the latest version will be posted on this page. For privacy questions or requests, contact me through the support contact shown on the extension's Firefox Add-ons (AMO) listing. For general, non-sensitive questions, you can also open an issue in the Adicity Wallet GitHub repository.
 
 ---
 
@@ -45,7 +45,7 @@ This policy may be updated; the latest version will be posted on this page. For 
 
 - Adicity 錢包會在您的設備上存儲加密保險庫，內含助記詞錢包與導入的私鑰。您的保險庫密碼與助記詞、私鑰等未加密的敏感信息，不會由 Adicity 錢包發送到您的設備之外。
 - 您的設置、網絡配置、地址簿項目、代幣與數字藏品列表、已連接網站權限、元數據與模擬緩存、待處理 nonce 記錄及解鎖到期時間，會存儲在設備上的擴展程序存儲空間中。
-- 使用 Adicity 錢包不需要向開發者註冊賬戶。本擴展程序不含分析、遙測、廣告或追蹤代碼。
+- 使用 Adicity 錢包不需要註冊賬戶。本擴展程序不含分析、遙測、廣告或追蹤代碼。
 
 ## 發送給區塊鏈與元數據服務的數據
 
@@ -68,4 +68,4 @@ This policy may be updated; the latest version will be posted on this page. For 
 
 ## 變更與聯繫方式
 
-本政策可能會更新；最新版本會發布在本頁面。如您有隱私相關問題或請求，請通過本擴展程序在 Firefox 附加組件商店（AMO）頁面上公布的支持聯繫方式與我們聯繫。對於一般性且不涉及敏感信息的問題，您也可以在 Adicity 錢包 GitHub 倉庫提交 issue。
+本政策可能會更新；最新版本會發布在本頁面。如您有隱私相關問題或請求，請通過本擴展程序在 Firefox 附加組件商店（AMO）頁面上公布的支持聯繫方式與我聯繫。對於一般性且不涉及敏感信息的問題，您也可以在 Adicity 錢包 GitHub 倉庫提交 issue。
