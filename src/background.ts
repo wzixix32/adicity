@@ -41,11 +41,13 @@ import {
 
 const VERSION = browser.runtime.getManifest().version;
 const ALARM_NAME = "adicity.autolock";
-const APPROVAL_TIMEOUT_MS = 120_000;
+// The approval page sends a keepalive heartbeat so an idle background does not
+// discard the pending request while the window is open.
+const APPROVAL_TIMEOUT_MS = 2 * 60 * 1000;
 const APPROVAL_RATE_WINDOW_MS = 60_000;
 const MAX_APPROVAL_REQUESTS_PER_MINUTE = 20;
 const MAX_PENDING_APPROVALS = 5;
-const APPROVAL_PAGE_MESSAGE_TYPES = new Set(["GET_APPROVAL", "PREVIEW_APPROVAL", "APPROVE", "REJECT"]);
+const APPROVAL_PAGE_MESSAGE_TYPES = new Set(["GET_APPROVAL", "PREVIEW_APPROVAL", "APPROVE", "REJECT", "APPROVAL_KEEPALIVE"]);
 const pendingApprovals = new Map<string, PendingApproval>();
 const approvalRequestsByOrigin = new Map<string, number[]>();
 
@@ -197,7 +199,7 @@ browser.storage.onChanged.addListener((changes, areaName) => {
 });
 
 async function credentialsFor(requested: unknown, password: unknown, context: ApprovalContext) {
-  if (typeof password !== "string" || !password) throw new Error("Wallet password is required");
+  if (typeof password !== "string" || !password) throw new Error("Password is required");
   if (requested !== undefined && requested !== null && requested !== "" && requested !== context.account.network) {
     throw new Error("Requested network does not match the active account");
   }
@@ -524,6 +526,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ result: await handleRemoteFetch(message.url, message.kind, message.noCache === true) });
         return;
       }
+      if (message?.type === "APPROVAL_KEEPALIVE") {
+        sendResponse({ alive: pendingApprovals.has(message.id) });
+        return;
+      }
       if (message?.type === "GET_APPROVAL") {
         const pending = pendingApprovals.get(message.id);
         if (!pending) throw new Error("Approval request not found or expired");
@@ -568,7 +574,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (["low", "standard", "high"].includes(message.feePriority)) overrides.feePriority = message.feePriority;
         if (APPROVAL_METHODS.has(pending.method)) {
           const password = typeof message.password === "string" ? message.password : "";
-          if (!password) throw new Error("Wallet password is required");
+          if (!password) throw new Error("Password is required");
           await verifyVaultPassword(password);
           overrides.password = password;
         }

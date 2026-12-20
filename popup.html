@@ -36,7 +36,7 @@
 
         <form id="unlock-form" class="unlock-form">
           <div class="input-wrap">
-            <input id="unlock-password" type="password" class="input" placeholder="Enter wallet password" aria-label="Enter wallet password" autocomplete="current-password" />
+            <input id="unlock-password" type="password" class="input" placeholder="Enter password" aria-label="Enter password" autocomplete="current-password" />
             <button type="button" id="btn-toggle-unlock-pw" class="eye-btn" aria-label="Toggle password visibility">Show</button>
           </div>
           <div id="unlock-error" class="error-banner hidden" role="alert"></div>
@@ -525,7 +525,7 @@
         </div>
         <div id="add-password-group" class="hidden">
           <div class="field-group">
-            <label class="field-label" for="add-password">Wallet password (min. 8 characters)</label>
+            <label class="field-label" for="add-password">Password (min. 8 characters)</label>
             <input id="add-password" type="password" class="input" autocomplete="new-password" />
           </div>
           <div class="field-group">
@@ -719,7 +719,7 @@
           <h3 class="settings-section-title">Security</h3>
 
           <div class="settings-card">
-            <div class="settings-title compact">Change wallet password</div>
+            <div class="settings-title compact">Change password</div>
             <input id="chg-old-pw" type="password" class="input compact-gap" placeholder="Current password" aria-label="Current password" />
             <input id="chg-new-pw" type="password" class="input compact-gap" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" />
             <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
@@ -845,8 +845,8 @@
 
   <dialog id="vault-password-dialog" class="vault-password-dialog">
     <form method="dialog">
-      <h2>Wallet password</h2>
-      <input id="vault-password-input" class="input" type="password" autocomplete="current-password" aria-label="Wallet password" required />
+      <h2>Password</h2>
+      <input id="vault-password-input" class="input" type="password" autocomplete="current-password" aria-label="Password" required />
       <div class="dialog-actions">
         <button id="vault-password-cancel" class="btn btn-secondary" type="button">Cancel</button>
         <button class="btn btn-primary" value="confirm" type="submit">Confirm</button>

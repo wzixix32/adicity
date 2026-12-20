@@ -13,6 +13,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
   };
   const optionalById = <T extends HTMLElement>(elementId: string): T | null => document.getElementById(elementId) as T | null;
   const id = new URLSearchParams(location.search).get("id");
+  const APPROVAL_KEEPALIVE_MS = 10_000;
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
   const esc = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   const microToStx = (value: unknown): string => {
@@ -112,7 +113,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
       <div class="card stack">
         ${renderConnectDetails(request, currentAccounts, currentWalletName)}
         <form id="approval-unlock-form">
-          <label>Wallet password
+          <label>Password
             <input id="approval-password" type="password" autocomplete="current-password">
           </label>
           <div class="actions">
@@ -220,7 +221,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
             <button id="simulate" class="btn btn-secondary" type="button" aria-controls="clarity-preview">${tr("Simulate execution")}</button>
           </div>
           ${priorityField}
-          <label>Wallet password
+          <label>Password
             <input id="approval-password" type="password" autocomplete="current-password">
           </label>
           <details class="raw-request"><summary>Raw request</summary><pre>${esc(JSON.stringify(request.params ?? null, null, 2))}</pre></details>
@@ -370,8 +371,21 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     rejectButton.addEventListener("click", () => void rejectRequest(errorEl));
   }
 
+  function startApprovalKeepalive() {
+    if (!id) return;
+    const timer = window.setInterval(() => {
+      try {
+        void browser.runtime.sendMessage({ type: "APPROVAL_KEEPALIVE", id }).catch(() => undefined);
+      } catch {
+        // The background may be reloading; the next user action reports the failure.
+      }
+    }, APPROVAL_KEEPALIVE_MS);
+    window.addEventListener("pagehide", () => window.clearInterval(timer), { once: true });
+  }
+
   async function boot() {
     if (!id) throw new Error("Missing approval id");
+    startApprovalKeepalive();
     return loadRequest();
   }
 

@@ -82,3 +82,19 @@ test("literal UI labels used by scripts have Chinese translations", () => {
     }
   }
 });
+
+test("password copy refers to the shared unlock password, not individual wallets", () => {
+  const files = [
+    "src/i18n.ts",
+    "src/background.ts",
+    "src/approval.ts",
+    "popup.html",
+    "popup.js",
+    "README.md",
+  ];
+  for (const file of files) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /wallet[ -]?password/i, `${file} still uses wallet-scoped password wording`);
+    assert.doesNotMatch(source, /錢包密碼/, `${file} still uses wallet-scoped password wording`);
+  }
+});

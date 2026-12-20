@@ -1,5 +1,4 @@
 import { bytesToBase64, readResponseBytes, readResponseText } from "./http";
-import { isAllowedRemoteUrl } from "./remote-policy";
 import { FALLBACK_IPFS_GATEWAY } from "./gateways";
 
 export const MAX_REMOTE_JSON_BYTES = 512 * 1024;
@@ -24,6 +23,19 @@ const IMAGE_CONTENT_TYPES = new Set([
 export type RemoteFetchResult =
   | { kind: "json"; contentType: string; text: string }
   | { kind: "image"; contentType: string; base64: string };
+
+function normalizeRemoteUrl(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) throw new Error("Invalid remote URL");
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw new Error("Invalid remote URL");
+  }
+  if (parsed.protocol !== "https:") throw new Error("Remote URL must use HTTPS");
+  if (parsed.username || parsed.password) throw new Error("Remote URL must not include credentials");
+  return parsed.toString();
+}
 
 function ipfsFallbackUrl(url: string): string | null {
   try {
@@ -66,11 +78,7 @@ async function fetchRemote(url: string, kind: "json" | "image", noCache: boolean
 
 export async function handleRemoteFetch(url: unknown, kind: unknown, noCache = false): Promise<RemoteFetchResult> {
   if (kind !== "json" && kind !== "image") throw new Error("Unsupported remote fetch kind");
-  if (typeof url !== "string" || !url.trim()) throw new Error("Invalid remote URL");
-  const normalizedUrl = url.trim();
-  if (!(await isAllowedRemoteUrl(normalizedUrl))) {
-    throw new Error("Remote URL is not an allowed gateway or RPC host");
-  }
+  const normalizedUrl = normalizeRemoteUrl(url);
 
   const candidates = [normalizedUrl];
   const fallbackUrl = ipfsFallbackUrl(normalizedUrl);

@@ -74,6 +74,8 @@ export interface PrivateAccountRecord {
   ciphertext: string;
 }
 
+// The vault is the single encrypted container for this extension install. One password
+// protects every wallet and imported private-key account stored in it.
 export interface StoredVault {
   version: typeof VAULT_VERSION;
   kdf: {
