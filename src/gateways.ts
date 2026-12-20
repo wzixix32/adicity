@@ -10,6 +10,8 @@ export const DEFAULT_GATEWAYS: GatewayConfig = {
   arweave: "https://arweave.net",
 };
 
+export const FALLBACK_IPFS_GATEWAY = "https://gateway.pinata.cloud";
+
 let activeGateways: GatewayConfig = { ...DEFAULT_GATEWAYS };
 
 function normalizeGatewayUrl(value: unknown, label: string): string {

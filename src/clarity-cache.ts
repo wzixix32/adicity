@@ -304,7 +304,7 @@ export class ClarityVfsCache {
       this.dirtySources.clear();
       await enforceCacheLimits(this.db, this.generation);
     } catch {
-      // Cache failures must not fail a simulation.
+      // Cache failures must not affect the simulation result.
     }
   }
 }

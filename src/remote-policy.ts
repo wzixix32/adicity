@@ -1,11 +1,12 @@
 import { DEFAULT_RPC_URLS, getRpcConfig } from "./rpc";
-import { DEFAULT_GATEWAYS, getGatewayConfig } from "./gateways";
+import { DEFAULT_GATEWAYS, FALLBACK_IPFS_GATEWAY, getGatewayConfig } from "./gateways";
 
 export async function allowedRemoteOrigins(): Promise<Set<string>> {
   const [rpc, gateways] = await Promise.all([getRpcConfig(), getGatewayConfig()]);
   const urls = [
     DEFAULT_GATEWAYS.ipfs,
     DEFAULT_GATEWAYS.arweave,
+    FALLBACK_IPFS_GATEWAY,
     "https://assets.hiro.so",
     gateways.ipfs,
     gateways.arweave,

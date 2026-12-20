@@ -23,14 +23,11 @@ const PALETTES = [
   { bg: "#27151e", bgAccent: "#412334", cells: ["#ff8b91", "#f8e5a2", "#a6c0b2"] },
 ];
 
-let gradSeq = 0;
-
 export function identiconDataUri(identity: string, shape = "circle", size = 48): string {
   const normalized = String(identity ?? "").trim().toLowerCase() || "unknown";
   const digest = sha3_256Bytes(`${IDENTICON_PREFIX}${normalized}`);
   const palette = PALETTES[digest[0] % PALETTES.length];
-  gradSeq = (gradSeq + 1) % 1_000_000;
-  const gradId = `bg-${digest[1].toString(16).padStart(2, "0")}-${gradSeq}`;
+  const gradId = `bg-${Array.from(digest.slice(1, 5), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   const cellSize = shape === "circle" ? 12 : 14;
   const origin = (100 - 5 * cellSize) / 2;
   const bits = ((digest[2] << 16) | (digest[3] << 8) | digest[4]) & 0x7fff;

@@ -175,7 +175,7 @@ async function simulate(request: ClaritySimulationRequest): Promise<ClaritySimul
       try {
         await cache.flush();
       } catch {
-        // The cache is best-effort; a cache failure must not hide the simulation result.
+        // Cache failures must not affect the simulation result.
       }
     }
   }

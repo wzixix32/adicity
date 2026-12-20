@@ -1,9 +1,10 @@
 import { bytesToBase64, readResponseBytes, readResponseText } from "./http";
 import { isAllowedRemoteUrl } from "./remote-policy";
+import { FALLBACK_IPFS_GATEWAY } from "./gateways";
 
 export const MAX_REMOTE_JSON_BYTES = 512 * 1024;
 export const MAX_REMOTE_IMAGE_BYTES = 4 * 1024 * 1024;
-const REMOTE_FETCH_TIMEOUT_MS = 8_000;
+const REMOTE_FETCH_TIMEOUT_MS = 15_000;
 const JSON_CONTENT_TYPES = new Set([
   "application/json",
   "text/json",
@@ -24,22 +25,28 @@ export type RemoteFetchResult =
   | { kind: "json"; contentType: string; text: string }
   | { kind: "image"; contentType: string; base64: string };
 
-export async function handleRemoteFetch(url: unknown, kind: unknown): Promise<RemoteFetchResult> {
-  if (kind !== "json" && kind !== "image") throw new Error("Unsupported remote fetch kind");
-  if (typeof url !== "string" || !url.trim()) throw new Error("Invalid remote URL");
-  const normalizedUrl = url.trim();
-  if (!(await isAllowedRemoteUrl(normalizedUrl))) {
-    throw new Error("Remote URL is not an allowed gateway or RPC host");
+function ipfsFallbackUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const match = /\/ipfs\//i.exec(parsed.pathname);
+    if (!match) return null;
+    const suffix = parsed.pathname.slice(match.index) + parsed.search;
+    return new URL(suffix, FALLBACK_IPFS_GATEWAY).toString();
+  } catch {
+    return null;
   }
+}
 
+async function fetchRemote(url: string, kind: "json" | "image", noCache: boolean): Promise<RemoteFetchResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REMOTE_FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(normalizedUrl, {
+    const response = await fetch(url, {
       method: "GET",
       redirect: "error",
       credentials: "omit",
       referrerPolicy: "no-referrer",
+      cache: noCache ? "no-store" : "default",
       headers: { Accept: kind === "json" ? "application/json" : "image/*" },
       signal: controller.signal,
     });
@@ -55,4 +62,27 @@ export async function handleRemoteFetch(url: unknown, kind: unknown): Promise<Re
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function handleRemoteFetch(url: unknown, kind: unknown, noCache = false): Promise<RemoteFetchResult> {
+  if (kind !== "json" && kind !== "image") throw new Error("Unsupported remote fetch kind");
+  if (typeof url !== "string" || !url.trim()) throw new Error("Invalid remote URL");
+  const normalizedUrl = url.trim();
+  if (!(await isAllowedRemoteUrl(normalizedUrl))) {
+    throw new Error("Remote URL is not an allowed gateway or RPC host");
+  }
+
+  const candidates = [normalizedUrl];
+  const fallbackUrl = ipfsFallbackUrl(normalizedUrl);
+  if (fallbackUrl && fallbackUrl !== normalizedUrl) candidates.push(fallbackUrl);
+
+  let lastError: unknown = new Error("Remote fetch failed");
+  for (const candidate of candidates) {
+    try {
+      return await fetchRemote(candidate, kind, noCache);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }

@@ -21,6 +21,7 @@ const esmBundles = [
   ["src/rpc.ts", "rpc-api"],
   ["src/gateways.ts", "gateways-api"],
   ["src/metadata.ts", "metadata-api"],
+  ["src/image-store.ts", "image-store-api"],
   ["src/nft.ts", "nft-api"],
   ["src/send.ts", "send-api"],
   ["src/avatar-hash.ts", "avatar-hash-api"],
@@ -29,6 +30,8 @@ const esmBundles = [
   ["src/site-permissions.ts", "site-permissions-api"],
   ["src/i18n.ts", "i18n-api"],
   ["src/constants.ts", "constants-api"],
+  ["src/bns.ts", "bns-api"],
+  ["src/sip018.ts", "sip018-api"],
   ["src/clarity-cache-api.ts", "clarity-cache-api"],
   ["src/clarity-simulation-worker.ts", "clarity-simulation-worker"],
 ];

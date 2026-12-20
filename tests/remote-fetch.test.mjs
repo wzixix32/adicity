@@ -59,6 +59,37 @@ test("fetches allowed JSON through a redirect-blocked background request", async
   assert.equal(init.redirect, "error");
   assert.equal(init.referrerPolicy, "no-referrer");
   assert.equal(init.credentials, "omit");
+  assert.equal(init.cache, "default");
+  init = undefined;
+  await remote.handleRemoteFetch("https://ipfs.io/ipfs/cid", "json", true);
+  assert.equal(init.cache, "no-store");
+});
+
+test("retries failed IPFS reads through a fallback gateway", async () => {
+  await local.clear();
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (urls.length === 1) return new Response("blocked", { status: 403, headers: { "content-type": "text/plain" } });
+    return new Response(JSON.stringify({ name: "BNS" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const result = await remote.handleRemoteFetch("https://ipfs.io/ipfs/QmTest/metadata.json?x=1", "json");
+  assert.equal(result.kind, "json");
+  assert.deepEqual(JSON.parse(result.text), { name: "BNS" });
+  assert.deepEqual(urls, [
+    "https://ipfs.io/ipfs/QmTest/metadata.json?x=1",
+    "https://gateway.pinata.cloud/ipfs/QmTest/metadata.json?x=1",
+  ]);
+});
+
+test("allows direct reads from the built-in IPFS fallback gateway", async () => {
+  await local.clear();
+  globalThis.fetch = async () => new Response(JSON.stringify({ name: "BNS" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  const result = await remote.handleRemoteFetch("https://gateway.pinata.cloud/ipfs/QmFallback", "json");
+  assert.equal(result.kind, "json");
 });
 
 test("allows the configured RPC host and configured HTTP loopback RPC", async () => {

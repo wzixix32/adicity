@@ -13,6 +13,9 @@ const groups = [
   ["AddressBook", "address-book-api.js"],
   ["SitePermissions", "site-permissions-api.js"],
   ["ClarityCache", "clarity-cache-api.js"],
+  ["ImageStore", "image-store-api.js"],
+  ["Bns", "bns-api.js"],
+  ["Sip018", "sip018-api.js"],
 ];
 
 test("popup namespace imports resolve to generated API exports", async () => {

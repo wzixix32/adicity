@@ -13,7 +13,10 @@ Use this software at your own risk. The author is not responsible for any loss o
 - DApp provider exposed as `window.AdicityProvider` and, when the name is free, `window.StacksProvider`. Connections and signing requests require user approval; permissions are scoped to the site, account, and network and can be reviewed and removed.
 - Approval windows show request details. Transaction previews include contract calls and arguments, post-conditions, fees, and balance impact where available. Direct sends of STX, SIP-010 tokens, and SIP-009 collectibles are reviewed before signing.
 - Local Clarity simulation for supported contract calls, showing return values, events, and execution cost. Simulation results are advisory; contract deployments and native STX transfers are not locally simulated.
-- Settings for language, auto-lock, RPC endpoints, IPFS/Arweave gateways, metadata and simulation caches, address book, connected sites, and wallet password.
+- SIP-018 structured-data signing from Settings, with the active-network chain ID and optional additional domain fields.
+- Sponsored transactions with an origin-signed transaction handoff and sponsor signing through the provider API.
+- BNS v2 base-name resolution through the configured RPC. Base names are tracked in Collectibles by default, can be used as send recipients, and are shown in Receive and the address book.
+- Settings for language, auto-lock, RPC endpoints, IPFS/Arweave gateways, metadata, image, and simulation caches, address book, connected sites, and wallet password.
 
 ## Architecture
 
@@ -23,8 +26,7 @@ Use this software at your own risk. The author is not responsible for any loss o
 - The content script (`src/content.ts`) and injected provider (`src/inpage.ts`) expose the wallet API to supported web pages.
 - Shared TypeScript modules under `src/` are bundled into browser ES modules and minified IIFE scripts by `scripts/build.mjs`. A separate worker runs Clarity simulations.
 - `dist-chromium/` and `dist-firefox/` contain the same application code with browser-specific manifests.
-
-Wallet records are stored in extension local storage in an encrypted vault. The vault uses PBKDF2-SHA256 key derivation and AES-256-GCM; each wallet and private-account record is bound to its identifier with additional authenticated data. Only the unlock expiry timestamp is kept in session storage. Token, collectible, and simulation caches are stored locally and can be cleared from Settings.
+- Sponsored transactions use a serialized Stacks transaction as the handoff artifact. Origin signing returns a handoff object with its `type`, `version`, `network`, and `txHex`; `stx_sponsorTransaction` verifies the origin signature, adds the sponsor nonce and fee, and returns the completed transaction without broadcasting it.
 
 ## Build
 
@@ -56,15 +58,17 @@ npm run release
 
 - The manifests request the `storage` and `alarms` permissions, and host access to HTTPS origins, `localhost`, and `127.0.0.1` for provider injection, RPC requests, and metadata requests.
 - The DApp provider is injected into HTTPS pages and local loopback pages. Other HTTP pages and `file://` pages are not given the provider.
-- Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, address book, site permissions, and pending nonce reservations. Session storage holds only the unlock expiry timestamp.
-- Token and collectible metadata and images are requested through the background script from the built-in or configured IPFS/Arweave gateways, default or configured RPC hosts, and `assets.hiro.so` for RPC metadata fallbacks. Redirects are rejected, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.
-- The extension contains no analytics or telemetry code. Account addresses and transaction data are sent to the configured RPC endpoints, and metadata requests are sent to the allowed hosts listed above.
+- The encrypted vault uses PBKDF2-SHA256 key derivation and AES-256-GCM; wallet and private-account records are bound to their identifiers with additional authenticated data. Only the unlock expiry timestamp is kept in session storage.
+- Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, address book, site permissions, and pending nonce reservations.
+- The metadata cache is capped at 2 MiB and remote image bytes are stored in an IndexedDB cache capped at 64 MiB, with the least recently fetched entries evicted first. Images supplied as data URIs are stored with their metadata instead of being duplicated. Metadata, image, and simulation caches have separate size and clear controls in Settings; changing gateways clears the metadata and image caches.
+- Token and collectible metadata and images are requested through the background script from allowlisted origins: the built-in or configured IPFS/Arweave gateways, built-in or configured RPC hosts, and `assets.hiro.so` for metadata fallbacks. Failed IPFS reads are retried through the built-in fallback gateway `gateway.pinata.cloud`. Redirects are rejected, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.
+- The extension contains no analytics or telemetry code. Account addresses, BNS lookups, and transaction data are sent to the configured RPC endpoints, and metadata and IPFS fallback requests are sent to the hosts listed above.
 
 ## Limitations
 
 - No hardware-wallet support.
 - No Bitcoin, PSBT, Ordinals, or Runes support.
-- No sponsored transactions.
+- BNS resolution covers base names (`name.namespace`); subdomains are not resolved.
 
 ## Accessibility
 

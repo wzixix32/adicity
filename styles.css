@@ -900,6 +900,52 @@ select.input.input-compact {
   padding: 12px;
 }
 
+.receive-bns-card {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.receive-bns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.receive-bns-name {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.receive-bns-name:hover {
+  border-color: var(--accent);
+}
+
+.receive-bns-primary {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+#sip018-result {
+  margin-top: 12px;
+}
+
 .address-full {
   font-size: var(--font-size-sm);
   word-break: break-all;
@@ -919,6 +965,31 @@ select.input.input-compact {
   border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 12px;
+}
+
+.settings-section {
+  margin-bottom: 18px;
+}
+
+.settings-section:last-of-type {
+  margin-bottom: 0;
+}
+
+.settings-section-title {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.settings-section .settings-card {
+  margin-bottom: 8px;
+}
+
+.settings-section .settings-card:last-child {
+  margin-bottom: 0;
 }
 
 .summary-row,
@@ -1070,6 +1141,7 @@ button.token-row {
 .address-book-item:hover { border-color: var(--border); }
 .address-book-meta { min-width: 0; flex: 1; }
 .address-book-sub { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.address-book-bns { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
 .address-book-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 
 .vault-password-dialog {

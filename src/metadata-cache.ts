@@ -34,8 +34,8 @@ export async function readCachedValue<T>(key: string): Promise<T | undefined> {
   }
 }
 
-// Evicts the least recently fetched entries when the shared metadata cache budget is exceeded.
-// Timestamps are deliberately not used as a TTL; entries only leave when storage is needed.
+// Keeps the shared metadata cache within its byte budget by evicting the oldest
+// fetchedAt entries. Entries have no TTL and are removed only by eviction or explicit clearing.
 export async function writeCachedValue(
   key: string,
   value: unknown,

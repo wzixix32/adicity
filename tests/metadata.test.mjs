@@ -57,6 +57,40 @@ test("readJsonWithLimit cancels an oversized streaming response", async () => {
   assert.equal(canceled, true);
 });
 
+test("metadata parsing tolerates a BOM and rejects non-object JSON", () => {
+  assert.deepEqual(metadata.parseMetadataText("\uFEFF {\"name\":\"Token\"}"), { name: "Token" });
+  assert.throws(() => metadata.parseMetadataText("[]"), /JSON object/);
+  assert.throws(() => metadata.parseMetadataText("not json"), /valid JSON/);
+});
+
+test("metadata image extraction supports common field variants", () => {
+  assert.equal(metadata.resolveMetadataImage({ image: "ipfs://QmImage" }).image, "https://ipfs.io/ipfs/QmImage");
+  assert.equal(metadata.resolveMetadataImage({ image: { url: "https://cdn.example/icon.png" } }).image, "https://cdn.example/icon.png");
+  assert.equal(metadata.resolveMetadataImage({ properties: { icon: "https://cdn.example/property.png" } }).image, "https://cdn.example/property.png");
+  assert.equal(
+    metadata.resolveMetadataImage({ image: "javascript:alert(1)", cached_image: "https://cdn.example/cached.png" }).image,
+    "https://cdn.example/cached.png"
+  );
+  assert.equal(metadata.resolveMetadataImage({ image: "javascript:alert(1)" }).image, null);
+});
+
+test("gateway resolution accepts case-insensitive IPFS and Arweave schemes", () => {
+  assert.equal(metadata.resolveGatewayUrl("IPFS://QmImage"), "https://ipfs.io/ipfs/QmImage");
+  assert.equal(metadata.resolveGatewayUrl("AR://txid"), "https://arweave.net/txid");
+});
+
+test("metadata merges fill missing fields without replacing primary values", () => {
+  const merged = metadata.mergeMetadataObjects(
+    { name: "Primary", image: "", properties: { symbol: "", decimals: 6 } },
+    { name: "Fallback", symbol: "TOKEN", image: "ipfs://QmFallback", properties: { symbol: "TOKEN", decimals: 8 } }
+  );
+  assert.equal(merged.name, "Primary");
+  assert.equal(merged.symbol, "TOKEN");
+  assert.equal(merged.image, "ipfs://QmFallback");
+  assert.equal(merged.properties.decimals, 6);
+  assert.equal(merged.properties.symbol, "TOKEN");
+});
+
 test("deleting a token evicts its metadata and token-info caches", async () => {
   await local.clear();
   const contract = "ST1SJ3DTE5DN7X54YDH5D64R3BCB6A2AG2ZQ8YPD5.sample-token";

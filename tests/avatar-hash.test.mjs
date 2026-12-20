@@ -17,12 +17,12 @@ test("sha3-256 hashes empty input to the standard digest", () => {
 });
 
 test("identicons are stable per identity and honor shape and size", () => {
-  const stripGradientCounter = (uri) => decodeURIComponent(uri.split(",")[1]).replace(/bg-[0-9a-f]{2}-\d+/g, "bg");
   const first = avatar.identiconDataUri("STtest", "circle", 48);
   const second = avatar.identiconDataUri("STtest", "circle", 48);
   assert.ok(first.startsWith("data:image/svg+xml;charset=utf-8,"));
-  assert.equal(stripGradientCounter(first), stripGradientCounter(second));
-  assert.notEqual(stripGradientCounter(first), stripGradientCounter(avatar.identiconDataUri("other", "circle", 48)));
+  assert.equal(first, second);
+  assert.notEqual(first, avatar.identiconDataUri("other", "circle", 48));
+  assert.match(decodeURIComponent(first.split(",")[1]), /id="bg-[0-9a-f]{8}"/);
   const svg = decodeURIComponent(avatar.identiconDataUri("x", "squircle", 64).split(",")[1]);
   assert.ok(svg.includes('width="64"') && svg.includes('height="64"') && svg.includes('rx="22"'));
 });

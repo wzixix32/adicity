@@ -14,19 +14,47 @@ import { fetchRemoteJson } from "./remote-client";
 export { fetchRemoteImageBlob as fetchSafeImageBlob } from "./remote-client";
 import { currentGateways } from "./gateways";
 import { refreshGatewayCache } from "./gateways";
+import { runInFlight } from "./inflight";
 export { clearMetadataCaches } from "./metadata-cache";
 export { getMetadataCacheStats } from "./metadata-cache";
 export { isValidContractId, isValidPrincipal, isValidPrincipalOrContract, parseContract } from "./address";
 
-export interface TokenMetadata {
+export interface MetadataImageFields {
+  image?: string;
+  image_uri?: string;
+  image_canonical_uri?: string;
+  image_url?: string;
+  cached_image?: string;
+  cached_thumbnail_image?: string;
+  icon?: string;
+  icon_uri?: string;
+  logo?: string;
+  logo_uri?: string;
+  banner_image?: string;
+  cover_image?: string;
+  thumbnail?: string;
+}
+
+export interface AssetMetadataBase extends MetadataImageFields {
   sip?: number;
   name?: string;
+  description?: string;
+  external_url?: string;
+  properties?: Record<string, unknown>;
+}
+
+export interface TokenMetadata extends AssetMetadataBase {
   symbol?: string;
   decimals?: number;
-  description?: string;
-  image?: string;
-  external_url?: string;
-  properties?: { symbol?: string; decimals?: number };
+  properties?: {
+    symbol?: string;
+    decimals?: number;
+    image?: unknown;
+    icon?: unknown;
+    logo?: unknown;
+    banner_image?: unknown;
+    [key: string]: unknown;
+  };
 }
 
 export interface TokenInfo {
@@ -57,8 +85,6 @@ interface CachedMetadata {
   issues: string[];
   image: string | null;
   fetchedAt: number;
-  etag?: string;
-  source: "uri" | "hiro";
 }
 
 interface CachedTokenInfo {
@@ -92,7 +118,9 @@ const MAX_METADATA_BYTES = 512 * 1024;
 const PRIVATE_HOST_RE =
   /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[::1\]|.*\.local)$/i;
 
-const inflightMetadata = new Map<string, Promise<{ metadata: TokenMetadata | null; issues: string[]; image: string | null }>>();
+type LoadedTokenMetadata = { metadata: TokenMetadata | null; issues: string[]; image: string | null };
+
+const inflightMetadata = new Map<string, Promise<LoadedTokenMetadata>>();
 
 export function unwrapClarity(result: ClarityValue): unknown {
   if (result.type === ClarityType.ResponseErr) {
@@ -109,15 +137,16 @@ export function unwrapClarity(result: ClarityValue): unknown {
 export function resolveGatewayUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  const scheme = trimmed.toLowerCase();
   const gateways = currentGateways();
 
-  if (trimmed.startsWith("ipfs://")) {
+  if (scheme.startsWith("ipfs://")) {
     const cidPath = trimmed.slice("ipfs://".length).replace(/^ipfs\//i, "");
     const base = gateways.ipfs.replace(/\/+$/, "");
     const ipfsBase = base.endsWith("/ipfs") ? base : `${base}/ipfs`;
     return cidPath ? `${ipfsBase}/${cidPath}` : null;
   }
-  if (trimmed.startsWith("ar://")) {
+  if (scheme.startsWith("ar://")) {
     const txId = trimmed.slice("ar://".length);
     return txId ? `${gateways.arweave.replace(/\/+$/, "")}/${txId}` : null;
   }
@@ -230,6 +259,114 @@ export function sanitizeImageUri(raw: unknown): { uri: string | null; issue?: st
   return { uri: null, issue: "image must be an HTTPS/IPFS/Arweave URL or a valid image data URI" };
 }
 
+export function asMetadataObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export function parseMetadataText(text: string): Record<string, unknown> {
+  const normalized = String(text ?? "").replace(/^\uFEFF/, "").trim();
+  let value: unknown;
+  try {
+    value = JSON.parse(normalized);
+  } catch {
+    throw new Error("Metadata is not valid JSON");
+  }
+  const record = asMetadataObject(value);
+  if (!record) throw new Error("Metadata must be a JSON object");
+  return record;
+}
+
+function imageCandidateText(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  for (const key of ["url", "uri", "href"]) {
+    const candidate = (value as Record<string, unknown>)[key];
+    if (typeof candidate === "string" && candidate.trim()) return candidate;
+  }
+  return null;
+}
+
+export function resolveMetadataImage(metadata: unknown, cachedImage?: string): { image: string | null; issue: string } {
+  const record = asMetadataObject(metadata);
+  if (!record) return { image: null, issue: "image is missing" };
+  const properties = asMetadataObject(record.properties);
+  const topLevelFields = [
+    "image",
+    "image_uri",
+    "image_canonical_uri",
+    "image_url",
+    "icon",
+    "icon_uri",
+    "logo",
+    "logo_uri",
+    "banner_image",
+    "cover_image",
+    "thumbnail",
+    "cached_image",
+    "cached_thumbnail_image",
+  ];
+  const propertyFields = [
+    "image",
+    "image_uri",
+    "icon",
+    "icon_uri",
+    "logo",
+    "logo_uri",
+    "banner_image",
+    "cover_image",
+    "thumbnail",
+    "cached_image",
+    "cached_thumbnail_image",
+  ];
+  const candidates: unknown[] = [
+    ...topLevelFields.map((field) => record[field]),
+    ...propertyFields.map((field) => properties?.[field]),
+    cachedImage,
+  ];
+  let issue = "image is missing";
+  for (const candidate of candidates) {
+    const text = imageCandidateText(candidate);
+    if (!text) continue;
+    const sanitized = sanitizeImageUri(text);
+    if (sanitized.uri) return { image: sanitized.uri, issue };
+    if (sanitized.issue) issue = sanitized.issue;
+  }
+  return { image: null, issue };
+}
+
+function hasMetadataValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  return !(typeof value === "string" && !value.trim());
+}
+
+export function mergeMetadataObjects<T extends Record<string, unknown>>(primary: T, fallback: T | null): T {
+  if (!fallback) return primary;
+  const merged: Record<string, unknown> = { ...fallback, ...primary };
+  for (const [key, value] of Object.entries(primary)) {
+    if (!hasMetadataValue(value) && hasMetadataValue(fallback[key])) merged[key] = fallback[key];
+  }
+  for (const [key, value] of Object.entries(fallback)) {
+    if (!hasMetadataValue(merged[key]) && hasMetadataValue(value)) merged[key] = value;
+  }
+  const primaryProperties = asMetadataObject(primary.properties);
+  const fallbackProperties = asMetadataObject(fallback.properties);
+  if (primaryProperties || fallbackProperties) {
+    const properties: Record<string, unknown> = { ...(fallbackProperties || {}), ...(primaryProperties || {}) };
+    for (const [key, value] of Object.entries(primaryProperties || {})) {
+      if (!hasMetadataValue(value) && fallbackProperties && hasMetadataValue(fallbackProperties[key])) {
+        properties[key] = fallbackProperties[key];
+      }
+    }
+    for (const [key, value] of Object.entries(fallbackProperties || {})) {
+      if (!hasMetadataValue(properties[key]) && hasMetadataValue(value)) properties[key] = value;
+    }
+    merged.properties = properties;
+  }
+  return merged as T;
+}
+
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
@@ -249,7 +386,7 @@ export async function readJsonWithLimit<T>(response: Response, maxBytes = MAX_ME
   return JSON.parse(text) as T;
 }
 
-// Token URI data URIs are accepted with the same tolerant rules as image data URIs.
+// Token URI data URIs use the same decoding rules as image data URIs.
 export function readMetadataDataUri(uri: string): TokenMetadata {
   const parsed = parseDataUri(uri.trim());
   if (!parsed) throw new Error("Invalid metadata data URI");
@@ -268,11 +405,19 @@ export function readMetadataDataUri(uri: string): TokenMetadata {
   for (const text of texts) {
     if (text.length > MAX_METADATA_BYTES) throw new Error("Metadata payload exceeds size limit");
     try {
-      const metadata = JSON.parse(text) as TokenMetadata;
-      if (metadata && typeof metadata === "object") return metadata;
-    } catch { /* try the next tolerated interpretation */ }
+      return parseMetadataText(text) as TokenMetadata;
+    } catch { /* try the next supported decoding path */ }
   }
   throw new Error("Metadata data URI does not contain valid JSON");
+}
+
+export async function loadMetadataFromUri(uri: string, options: { noCache?: boolean } = {}): Promise<TokenMetadata> {
+  const trimmed = String(uri ?? "").trim();
+  if (/^data:/i.test(trimmed)) return readMetadataDataUri(trimmed);
+  const safeUrl = resolveGatewayUrl(trimmed);
+  if (!safeUrl) throw new Error("Metadata URI must use HTTPS, IPFS, Arweave, or a data URI");
+  const text = await fetchRemoteJson(safeUrl, { noCache: options.noCache === true });
+  return parseMetadataText(text) as TokenMetadata;
 }
 
 export async function readContract(
@@ -370,43 +515,105 @@ async function writeTokenInfoCache(info: TokenInfo, network: Network): Promise<v
   }
 }
 
+function tokenMetadataSymbol(metadata: TokenMetadata | null): string | null {
+  const topLevel = typeof metadata?.symbol === "string" ? metadata.symbol.trim() : "";
+  if (topLevel) return topLevel;
+  const property = metadata?.properties && typeof metadata.properties.symbol === "string" ? metadata.properties.symbol.trim() : "";
+  return property || null;
+}
+
+function tokenMetadataResult(value: unknown): LoadedTokenMetadata {
+  const record = asMetadataObject(value);
+  if (!record) return { metadata: null, issues: ["metadata is missing"], image: null };
+  const metadata = record as TokenMetadata;
+  const issues: string[] = [];
+  if (metadata.sip !== 16) issues.push("sip is not 16");
+  const name = typeof metadata.name === "string" ? metadata.name.trim() : "";
+  if (!name) issues.push("name is missing");
+  if (!tokenMetadataSymbol(metadata)) issues.push("properties.symbol is missing");
+  const imageResult = resolveMetadataImage(metadata);
+  if (!imageResult.image) issues.push(imageResult.issue);
+  return { metadata, issues, image: imageResult.image };
+}
+
 async function loadHiroMetadata(
   contract: string,
   network: Network,
   cached: CachedMetadata | null,
-  uri = ""
-): Promise<{ metadata: TokenMetadata | null; issues: string[]; image: string | null }> {
+  uri = "",
+  writeResult = true,
+  noCache = false
+): Promise<LoadedTokenMetadata> {
   const base = await getRpcUrl(network);
-  const response = await fetchWithTimeout(`${base}/metadata/v1/ft/${encodeURIComponent(contract)}`);
+  const response = await fetchWithTimeout(`${base}/metadata/v1/ft/${encodeURIComponent(contract)}`, {
+    cache: noCache ? "no-store" : "default",
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
   const data = await readJsonWithLimit<HiroFtMetadataResponse>(response);
-  const metadata: TokenMetadata = data.metadata ?? {
-    sip: 16,
-    name: data.name,
-    symbol: data.symbol,
-    decimals: data.decimals,
-    description: data.description,
-    image: data.image_canonical_uri || data.image_uri,
-    properties: { symbol: data.symbol, decimals: data.decimals },
-  };
+  const source = asMetadataObject(data.metadata);
+  const metadata: TokenMetadata = source ? ({ ...source } as TokenMetadata) : { sip: 16 };
+  if (!metadata.name && data.name) metadata.name = data.name;
+  if (!tokenMetadataSymbol(metadata) && data.symbol) metadata.symbol = data.symbol;
+  if (metadata.decimals === undefined && data.decimals !== undefined) metadata.decimals = data.decimals;
+  if (!metadata.description && data.description) metadata.description = data.description;
+  if (!resolveMetadataImage(metadata).image) {
+    const topLevelImage = data.image_uri || data.image_canonical_uri;
+    if (topLevelImage) metadata.image = topLevelImage;
+  }
+  const properties = asMetadataObject(metadata.properties) ?? {};
+  if (properties.symbol === undefined && (metadata.symbol || data.symbol)) properties.symbol = metadata.symbol || data.symbol;
+  if (properties.decimals === undefined && (metadata.decimals ?? data.decimals) !== undefined) properties.decimals = metadata.decimals ?? data.decimals;
+  if (Object.keys(properties).length) metadata.properties = properties;
 
-  const issues: string[] = [];
-  if (!metadata.name) issues.push("name is missing");
-  if (!metadata.properties?.symbol && !metadata.symbol) issues.push("properties.symbol is missing");
+  const result = tokenMetadataResult(metadata);
 
-  const imgResult = sanitizeImageUri(data.image_uri || data.image_canonical_uri || metadata.image);
-  if (imgResult.issue) issues.push(imgResult.issue);
+  if (writeResult) {
+    await writeMetadataCache(contract, network, {
+      uri: cached?.uri || uri,
+      metadata,
+      issues: result.issues,
+      image: result.image,
+      fetchedAt: Date.now(),
+    });
+  }
+  return result;
+}
 
+async function finalizeTokenMetadata(
+  contract: string,
+  network: Network,
+  uri: string,
+  cached: CachedMetadata | null,
+  primary: LoadedTokenMetadata,
+  refresh: boolean
+): Promise<LoadedTokenMetadata> {
+  let result = primary;
+  if (result.issues.length && result.metadata) {
+    try {
+      const fallback = await loadHiroMetadata(contract, network, cached, uri, false, refresh);
+      const primaryRecord = asMetadataObject(result.metadata);
+      const fallbackRecord = asMetadataObject(fallback.metadata);
+      if (primaryRecord && fallbackRecord) {
+        const mergedMetadata = mergeMetadataObjects(primaryRecord, fallbackRecord) as TokenMetadata;
+        result = tokenMetadataResult(mergedMetadata);
+        if (!result.image && fallback.image) {
+          mergedMetadata.image = fallback.image;
+          result = tokenMetadataResult(mergedMetadata);
+        }
+      }
+    } catch {
+      // Keep the primary metadata when the Hiro fallback is unavailable.
+    }
+  }
   await writeMetadataCache(contract, network, {
-    uri: cached?.uri || uri,
-    metadata,
-    issues,
-    image: imgResult.uri,
+    uri,
+    metadata: result.metadata,
+    issues: result.issues,
+    image: result.image,
     fetchedAt: Date.now(),
-    source: "hiro",
   });
-  return { metadata, issues, image: imgResult.uri };
+  return result;
 }
 
 async function loadMetadata(
@@ -414,85 +621,24 @@ async function loadMetadata(
   uri: string,
   network: Network,
   refresh = false
-): Promise<{ metadata: TokenMetadata | null; issues: string[]; image: string | null }> {
+): Promise<LoadedTokenMetadata> {
   const inflightKey = `${network}:${contract}:${uri}:${refresh ? "1" : "0"}`;
-  const existing = inflightMetadata.get(inflightKey);
-  if (existing) return existing;
-
-  const task = (async () => {
+  return runInFlight(inflightMetadata, inflightKey, async () => {
     const cached = await readMetadataCache(contract, uri, network);
     if (!refresh && cached) {
       return { metadata: cached.metadata, issues: cached.issues, image: cached.image };
     }
 
-    if (/^data:/i.test(uri.trim())) {
-      try {
-        const metadata = readMetadataDataUri(uri.trim());
-        const issues: string[] = [];
-        if (metadata.sip !== 16) issues.push("sip is not 16");
-        if (!metadata.name || typeof metadata.name !== "string") issues.push("name is missing");
-        if (!metadata.properties?.symbol) issues.push("properties.symbol is missing");
-        const imgResult = sanitizeImageUri(metadata.image);
-        if (imgResult.issue) issues.push(imgResult.issue);
-        await writeMetadataCache(contract, network, {
-          uri,
-          metadata,
-          issues,
-          image: imgResult.uri,
-          fetchedAt: Date.now(),
-          source: "uri",
-        });
-        return { metadata, issues, image: imgResult.uri };
-      } catch (error) {
-        if (cached) {
-          return { metadata: cached.metadata, issues: cached.issues, image: cached.image };
-        }
-        try {
-          return await loadHiroMetadata(contract, network, cached, uri);
-        } catch {
-          return {
-            metadata: null,
-            issues: ["metadata data URI is invalid or too large"],
-            image: null,
-          };
-        }
-      }
-    }
-
-    const safeUrl = resolveGatewayUrl(uri);
-    if (!safeUrl) {
-      try {
-        return await loadHiroMetadata(contract, network, cached, uri);
-      } catch {
-        return { metadata: null, issues: ["token URI must use HTTPS, IPFS, or Arweave"], image: null };
-      }
-    }
-
     try {
-      const metadata = JSON.parse(await fetchRemoteJson(safeUrl)) as TokenMetadata;
-      const issues: string[] = [];
-      if (metadata.sip !== 16) issues.push("sip is not 16");
-      if (!metadata.name || typeof metadata.name !== "string") issues.push("name is missing");
-      if (!metadata.properties?.symbol) issues.push("properties.symbol is missing");
-
-      const imgResult = sanitizeImageUri(metadata.image);
-      if (imgResult.issue) issues.push(imgResult.issue);
-
-      await writeMetadataCache(contract, network, {
-        uri,
-        metadata,
-        issues,
-        image: imgResult.uri,
-        fetchedAt: Date.now(),
-        source: "uri",
-      });
-      return { metadata, issues, image: imgResult.uri };
+      const metadata = await loadMetadataFromUri(uri, { noCache: refresh });
+      const result = tokenMetadataResult(metadata);
+      return await finalizeTokenMetadata(contract, network, uri, cached, result, refresh);
     } catch (error) {
       if (cached) {
         return { metadata: cached.metadata, issues: cached.issues, image: cached.image };
       }
       try {
-        return await loadHiroMetadata(contract, network, cached, uri);
+        return await loadHiroMetadata(contract, network, cached, uri, true, refresh);
       } catch (fallbackError) {
         const msg = error instanceof Error ? error.message : String(error);
         const fbMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
@@ -503,14 +649,7 @@ async function loadMetadata(
         };
       }
     }
-  })();
-
-  inflightMetadata.set(inflightKey, task);
-  try {
-    return await task;
-  } finally {
-    inflightMetadata.delete(inflightKey);
-  }
+  });
 }
 
 export function formatTokenAmount(
@@ -644,7 +783,7 @@ export async function getTokenInfo(
     issues.push(...loaded.issues);
   } else {
     try {
-      const loaded = await loadHiroMetadata(contract, network, null);
+      const loaded = await loadHiroMetadata(contract, network, null, "", true, Boolean(options.refresh));
       metadata = loaded.metadata;
       image = loaded.image;
       issues.push(...loaded.issues);
@@ -653,7 +792,7 @@ export async function getTokenInfo(
     }
   }
 
-  const parsedDecimals = Number(decimals ?? metadata?.properties?.decimals ?? 0);
+  const parsedDecimals = Number(decimals ?? metadata?.properties?.decimals ?? metadata?.decimals ?? 0);
   const safeDecimals = Number.isFinite(parsedDecimals) && parsedDecimals >= 0 ? parsedDecimals : 0;
   const rawSupply = String(supply ?? "0");
   const rawBalance = String(balance ?? "0");
@@ -661,7 +800,7 @@ export async function getTokenInfo(
   const result: TokenInfo = {
     contract: contract.trim(),
     name: String(name ?? metadata?.name ?? "Unknown"),
-    symbol: String(symbol ?? metadata?.properties?.symbol ?? "?"),
+    symbol: String(symbol ?? tokenMetadataSymbol(metadata) ?? "?"),
     decimals: safeDecimals,
     supply: rawSupply,
     formattedSupply: formatTokenAmount(rawSupply, safeDecimals, { groupSeparator: true }),
@@ -674,7 +813,8 @@ export async function getTokenInfo(
     validMetadata: Boolean(
       metadata &&
         metadata.sip === 16 &&
-        metadata.name &&
+        typeof metadata.name === "string" &&
+        metadata.name.trim() &&
         tokenUri &&
         image &&
         !issues.some((issue) => issue.startsWith("get-"))

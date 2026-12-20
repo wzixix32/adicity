@@ -36,6 +36,12 @@ import {
 } from "./tx";
 import { getActiveAccount, getActiveWalletSummary, type Network, type PublicAccount } from "./wallet";
 import type { ClarityPostConditionMode, ClaritySimulationRequest } from "./clarity-simulation";
+import {
+  hasSponsorSignature,
+  isSponsoredTransaction,
+  readSponsorTransactionHex,
+  verifySponsoredOrigin,
+} from "./sponsored";
 
 export interface PreviewField {
   label: string;
@@ -75,6 +81,7 @@ const METHOD_TITLES: Record<string, string> = {
   stx_signMessage: "Sign message",
   stx_signStructuredMessage: "Sign structured message",
   stx_signTransaction: "Sign transaction",
+  stx_sponsorTransaction: "Sponsor transaction",
   stx_signHash: "Sign hash",
 };
 
@@ -549,17 +556,28 @@ function transactionPayloadTitle(tx: any): string {
   return "Transaction";
 }
 
-async function previewSignTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork): Promise<void> {
-  const raw = params?.transaction || params?.txHex;
-  if (!raw) throw new Error("Missing transaction");
+async function previewRawTransaction(raw: string, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork, sponsorSigning = false): Promise<void> {
   const tx = deserializeTransaction(raw);
   if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
   const entries = await getAddressBookEntries();
+  const sponsored = isSponsoredTransaction(tx);
   const fee = tx.auth?.spendingCondition?.fee;
   const nonce = tx.auth?.spendingCondition?.nonce;
   fields.push(field("Type", transactionPayloadTitle(tx)));
-  if (fee !== undefined) fields.push(field("Network fee", `${stxText(fee)} STX`));
-  if (nonce !== undefined) fields.push(field("Nonce", String(nonce)));
+  if (fee !== undefined) fields.push(field(sponsored ? "Origin fee" : "Network fee", `${stxText(fee)} STX`));
+  if (nonce !== undefined) fields.push(field(sponsored ? "Origin nonce" : "Nonce", String(nonce)));
+  if (sponsored) {
+    fields.push(field("Authorization", "Sponsored"));
+    const originSigner = (tx.auth?.spendingCondition as { signer?: unknown } | undefined)?.signer;
+    if (typeof originSigner === "string") {
+      try {
+        fields.push(field("Origin", addressToString(addressFromVersionHash(stacksNetwork.addressVersion.singleSig, originSigner)), { mono: true }));
+      } catch {
+        // Leave the origin field out when the signer hash cannot be rendered as an address.
+      }
+    }
+    if (!sponsorSigning) warnings.push("This sponsored transaction needs both an origin signature and a sponsor signature before broadcast.");
+  }
   const payload = tx.payload;
   if (isTokenTransferPayload(payload)) {
     const recipient = cvToString(payload.recipient, "tryAscii");
@@ -587,6 +605,42 @@ async function previewSignTransaction(params: any, account: PublicAccount, field
   const mode = tx.postConditionMode === PostConditionMode.Allow ? "allow" : "deny";
   fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
   if (mode === "allow") warnings.push("Post-condition mode allows the contract to move any of your assets.");
+}
+
+async function previewSignTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork): Promise<void> {
+  const raw = params?.transaction || params?.txHex;
+  if (!raw) throw new Error("Missing transaction");
+  await previewRawTransaction(String(raw), account, fields, warnings, stacksNetwork);
+}
+
+async function previewSponsorTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+  const raw = readSponsorTransactionHex(params, account.network);
+  const tx = deserializeTransaction(raw);
+  if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
+  if (!isSponsoredTransaction(tx)) throw new Error("Transaction is not a sponsored transaction");
+  if (hasSponsorSignature(tx)) throw new Error("Transaction already has a sponsor signature");
+  try {
+    verifySponsoredOrigin(tx);
+  } catch {
+    throw new Error("Origin signature is invalid or missing");
+  }
+  await previewRawTransaction(raw, account, fields, warnings, stacksNetwork, true);
+  fields.push(field("Origin signature", "Verified"));
+  const choice = resolveFeeChoice(params, options);
+  let sponsorFee: bigint | undefined;
+  if (choice.kind === "custom") {
+    sponsorFee = choice.fee;
+  } else {
+    try {
+      sponsorFee = await estimateTransactionFee(tx, stacksNetwork, choice.priority);
+    } catch {
+      warnings.push("Unable to estimate the sponsor fee.");
+    }
+  }
+  if (sponsorFee !== undefined) {
+    fields.push(field("Sponsor fee", `${stxText(sponsorFee)} STX`, { sub: choice.kind === "custom" ? "Custom" : "Estimated" }));
+  }
+  warnings.push("This wallet will add the sponsor signature and return the signed transaction for broadcast.");
 }
 
 function clarityPostConditionMode(mode: PostConditionMode): ClarityPostConditionMode {
@@ -662,8 +716,10 @@ async function buildClaritySimulationRequest(
       postConditionMode: "deny",
     };
   }
-  if (method !== "stx_signTransaction") return undefined;
-  const raw = params?.transaction || params?.txHex;
+  if (method !== "stx_signTransaction" && method !== "stx_sponsorTransaction") return undefined;
+  const raw = method === "stx_sponsorTransaction"
+    ? readSponsorTransactionHex(params, account.network)
+    : (params?.transaction || params?.txHex);
   if (!raw) return undefined;
   let tx: any;
   try {
@@ -731,6 +787,9 @@ export async function buildTransactionPreview(method: string, params: any, optio
     case "stx_signTransaction":
       await previewSignTransaction(params, account, fields, warnings, stacksNetwork);
       break;
+    case "stx_sponsorTransaction":
+      await previewSponsorTransaction(params, account, fields, warnings, options, stacksNetwork);
+      break;
     case "stx_signHash":
       fields.push(field("Hash", String(params?.hash ?? ""), { mono: true }));
       break;
@@ -745,9 +804,11 @@ export async function buildTransactionPreview(method: string, params: any, optio
   }
   if (!simulation) {
     let unexecutedContractCall = method === "stx_callContract";
-    if (method === "stx_signTransaction") {
+    if (method === "stx_signTransaction" || method === "stx_sponsorTransaction") {
       try {
-        const raw = params?.transaction || params?.txHex;
+        const raw = method === "stx_sponsorTransaction"
+          ? readSponsorTransactionHex(params, account.network)
+          : (params?.transaction || params?.txHex);
         unexecutedContractCall = Boolean(raw && isContractCallPayload(deserializeTransaction(String(raw)).payload));
       } catch {
         unexecutedContractCall = false;

@@ -43,6 +43,7 @@ interface PopupElementMap {
   "btn-address-book-save": HTMLButtonElement;
   "btn-change-pw": HTMLButtonElement;
   "btn-clear-metadata-cache": HTMLButtonElement;
+  "btn-clear-image-cache": HTMLButtonElement;
   "btn-clear-simulation-cache": HTMLButtonElement;
   "btn-connected-sites-back": HTMLButtonElement;
   "btn-copy-add-mnemonic": HTMLButtonElement;
@@ -118,6 +119,8 @@ interface PopupElementMap {
   "gateway-card": HTMLElement;
   "gateway-ipfs": HTMLInputElement;
   "language-card": HTMLElement;
+  "image-cache-card": HTMLElement;
+  "image-cache-size": HTMLElement;
   "metadata-cache-card": HTMLElement;
   "metadata-cache-size": HTMLElement;
   "mnemonic-reveal-card": HTMLElement;
@@ -243,6 +246,25 @@ interface PopupElementMap {
   "view-unlock": HTMLElement;
   "wallets-list": HTMLElement;
   "wallets-section-head": HTMLElement;
+  "receive-bns-card": HTMLElement;
+  "receive-bns-list": HTMLElement;
+  "send-recipient-hint": HTMLElement;
+  "nft-send-recipient-hint": HTMLElement;
+  "btn-open-sip018": HTMLButtonElement;
+  "btn-sip018-back": HTMLButtonElement;
+  "btn-sip018-copy-public-key": HTMLButtonElement;
+  "btn-sip018-copy-signature": HTMLButtonElement;
+  "btn-sip018-sign": HTMLButtonElement;
+  "sip018-error": HTMLElement;
+  "sip018-chain-hint": HTMLElement;
+  "sip018-extra": HTMLTextAreaElement;
+  "sip018-message": HTMLTextAreaElement;
+  "sip018-name": HTMLInputElement;
+  "sip018-public-key": HTMLElement;
+  "sip018-result": HTMLElement;
+  "sip018-signature": HTMLElement;
+  "sip018-version": HTMLInputElement;
+  "view-sip018": HTMLElement;
 }
 
 interface AdicityQrCode {

@@ -6,11 +6,9 @@ import {
   makeContractCall,
   makeContractDeploy,
   makeSTXTokenTransfer,
-  serializeTransaction,
   Pc,
   signMessageHashRsv,
   signStructuredData,
-  TransactionSigner,
 } from "@stacks/transactions";
 import {
   broadcastStacksTransaction,
@@ -31,6 +29,15 @@ import { SESSION_EXPIRES_KEY } from "./constants";
 import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
 import { handleRemoteFetch } from "./remote-fetch";
 import { withPendingNonce } from "./nonce-manager";
+import {
+  createSponsorHandoff,
+  hasSponsorSignature,
+  isSponsoredTransaction,
+  readSponsorTransactionHex,
+  signOriginTransaction,
+  signSponsorTransaction,
+  verifySponsoredOrigin,
+} from "./sponsored";
 
 const VERSION = browser.runtime.getManifest().version;
 const ALARM_NAME = "adicity.autolock";
@@ -378,10 +385,39 @@ async function signTx(params: any, context: ApprovalContext) {
   const tx = deserializeTransaction(raw);
   const network = await getStacksNetwork(account.network);
   if (String(tx.chainId) !== String(network.chainId)) throw new Error("Transaction network does not match the active account");
-  const signer = new TransactionSigner(tx);
-  signer.signOrigin(account.privateKey);
-  const signed = signer.transaction;
-  return { transaction: serializeTransaction(signed), txHex: serializeTransaction(signed) };
+  const signed = signOriginTransaction(raw, account.privateKey);
+  const result: { transaction: string; txHex: string; sponsored?: boolean; handoff?: ReturnType<typeof createSponsorHandoff> } = {
+    transaction: signed.txHex,
+    txHex: signed.txHex,
+  };
+  if (signed.sponsored) {
+    result.sponsored = true;
+    result.handoff = createSponsorHandoff(signed.txHex, account.network);
+  }
+  return result;
+}
+
+async function sponsorTx(params: any, context: ApprovalContext) {
+  const account = await credentialsFor(params.network, params.password, context);
+  const network = await getStacksNetwork(account.network);
+  const raw = readSponsorTransactionHex(params, account.network);
+  const tx = deserializeTransaction(raw);
+  if (String(tx.chainId) !== String(network.chainId)) throw new Error("Transaction network does not match the active account");
+  if (!isSponsoredTransaction(tx)) throw new Error("Transaction is not a sponsored transaction");
+  if (hasSponsorSignature(tx)) throw new Error("Transaction already has a sponsor signature");
+  try {
+    verifySponsoredOrigin(tx);
+  } catch {
+    throw new Error("Origin signature is invalid or missing");
+  }
+  let fee = parseCustomFee(params.fee);
+  if (fee === null) fee = await estimateTransactionFee(tx, network, params.feePriority);
+  if (fee <= 0n) throw new Error("Sponsor fee must be greater than zero");
+  const sponsorFee = fee;
+  return withPendingNonce(account.address, account.network, network, async (sponsorNonce) => {
+    const txHex = await signSponsorTransaction(raw, account.privateKey, sponsorFee, sponsorNonce, network);
+    return { transaction: txHex, txHex, sponsored: true };
+  });
 }
 
 function requestApproval(method: string, params: any, origin: string, context: ApprovalContext): Promise<ApprovalOverrides> {
@@ -470,6 +506,8 @@ async function handleProvider(method: string, params: any, origin = "") {
       return signHash(params, context);
     case "stx_signTransaction":
       return signTx(params, context);
+    case "stx_sponsorTransaction":
+      return sponsorTx(params, context);
     default:
       throw new Error(`Unsupported method: ${method}`);
   }
@@ -483,7 +521,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (message?.type === "SAFE_REMOTE_FETCH") {
         if (!isExtensionPageSender(sender)) throw new Error("Unauthorized remote fetch request");
-        sendResponse({ result: await handleRemoteFetch(message.url, message.kind) });
+        sendResponse({ result: await handleRemoteFetch(message.url, message.kind, message.noCache === true) });
         return;
       }
       if (message?.type === "GET_APPROVAL") {

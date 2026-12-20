@@ -26,7 +26,7 @@
       </div>
     </section>
 
-    <!-- 3. Unlock View -->
+    <!-- Unlock View -->
     <section id="view-unlock" class="view">
       <div class="auth-body">
         <div class="brand-hero">
@@ -45,7 +45,7 @@
       </div>
     </section>
 
-    <!-- 4. Dashboard View -->
+    <!-- Dashboard View -->
     <section id="view-dashboard" class="view">
       <h1 class="sr-only">Dashboard</h1>
       <header class="top-bar">
@@ -122,7 +122,7 @@
       </div>
     </section>
 
-    <!-- 5. Send View -->
+    <!-- Send View -->
     <section id="view-send" class="view">
       <header class="sub-header">
         <button id="btn-send-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -142,8 +142,9 @@
         </div>
 
         <div class="field-group">
-          <label class="field-label" for="send-recipient">Recipient address</label>
+          <label class="field-label" for="send-recipient">Recipient address or BNS name</label>
           <input id="send-recipient" type="text" class="input mono" spellcheck="false" />
+          <div id="send-recipient-hint" class="field-hint hidden"></div>
         </div>
 
         <div class="field-group">
@@ -180,7 +181,7 @@
       </div>
     </section>
 
-    <!-- 6. Receive View -->
+    <!-- Receive View -->
     <section id="view-receive" class="view">
       <header class="sub-header">
         <button id="btn-receive-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -207,11 +208,16 @@
           <div id="receive-address-full" class="mono address-full"></div>
         </div>
 
+        <div id="receive-bns-card" class="receive-bns-card hidden">
+          <div class="field-label receive-entity-label">BNS names</div>
+          <div id="receive-bns-list" class="receive-bns-list"></div>
+        </div>
+
         <button id="btn-receive-copy" class="btn btn-primary btn-full">Copy address</button>
       </div>
     </section>
 
-    <!-- 7. Add token View -->
+    <!-- Add Token View -->
     <section id="view-add-token" class="view">
       <header class="sub-header">
         <button id="btn-token-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -242,7 +248,7 @@
       </div>
     </section>
 
-    <!-- Token metadata Detail -->
+    <!-- Token Detail -->
     <section id="view-token-detail" class="view">
       <header class="sub-header">
         <button id="btn-detail-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -360,7 +366,7 @@
       </div>
     </section>
 
-    <!-- Send collectible -->
+    <!-- Send Collectible -->
     <section id="view-send-nft" class="view">
       <header class="sub-header">
         <button id="btn-send-nft-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -381,8 +387,9 @@
         </div>
 
         <div class="field-group">
-          <label class="field-label" for="nft-send-recipient">Recipient address</label>
+          <label class="field-label" for="nft-send-recipient">Recipient address or BNS name</label>
           <input id="nft-send-recipient" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+          <div id="nft-send-recipient-hint" class="field-hint hidden"></div>
         </div>
         <div class="field-group">
           <label class="field-label" for="nft-send-fee-priority">Network fee</label>
@@ -407,7 +414,7 @@
       </div>
     </section>
 
-    <!-- Send review -->
+    <!-- Send Review -->
     <section id="view-send-review" class="view">
       <header class="sub-header">
         <button id="btn-send-review-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -448,7 +455,7 @@
       </div>
     </section>
 
-    <!-- 8. Accounts & Wallets Drawer View -->
+    <!-- Accounts and Wallets Drawer View -->
     <section id="view-accounts" class="view">
       <header class="sub-header">
         <button id="btn-accounts-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -476,7 +483,7 @@
       </div>
     </section>
 
-    <!-- Add or import -->
+    <!-- Add or Import -->
     <section id="view-add-wallet" class="view">
       <header class="sub-header">
         <button id="btn-add-wallet-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -533,7 +540,7 @@
       </div>
     </section>
 
-    <!-- Derive account -->
+    <!-- Derive Account -->
     <section id="view-add-account" class="view">
       <header class="sub-header">
         <button id="btn-add-account-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -565,7 +572,7 @@
       </div>
     </section>
 
-    <!-- Rename wallet or Account -->
+    <!-- Rename Wallet or Account -->
     <section id="view-rename" class="view">
       <header class="sub-header">
         <button id="btn-rename-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -584,7 +591,7 @@
       </div>
     </section>
 
-    <!-- Address book View -->
+    <!-- Address Book View -->
     <section id="view-address-book" class="view">
       <header class="sub-header">
         <button id="btn-address-book-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -597,7 +604,7 @@
           <input id="address-book-name" class="input" type="text" autocomplete="off" />
         </div>
         <div class="field-group">
-          <label class="field-label" for="address-book-address">Address</label>
+          <label class="field-label" for="address-book-address">Address or BNS name</label>
           <input id="address-book-address" class="input mono" type="text" spellcheck="false" autocomplete="off" />
         </div>
         <div id="address-book-error" class="error-banner hidden" role="alert"></div>
@@ -623,7 +630,7 @@
       </div>
     </section>
 
-    <!-- 9. Settings View -->
+    <!-- Settings View -->
     <section id="view-settings" class="view">
       <header class="sub-header">
         <button id="btn-settings-back" class="icon-btn" aria-label="Back">&larr;</button>
@@ -632,118 +639,155 @@
       </header>
 
       <div class="view-scroll">
-        <div class="settings-card">
-          <div class="settings-row">
-            <div>
-              <div class="settings-title">Auto-lock timer</div>
-              <div class="settings-desc">Lock wallet after inactivity</div>
-            </div>
-            <select id="settings-autolock" class="input input-compact" aria-label="Auto-lock timer">
-              <option value="5">5 min</option>
-              <option value="15" selected>15 min</option>
-              <option value="30">30 min</option>
-            </select>
-          </div>
-        </div>
+        <section class="settings-section">
+          <h3 class="settings-section-title">General</h3>
 
-        <div class="settings-card" id="language-card">
-          <div class="settings-row">
-            <div class="settings-title compact">Language</div>
-            <div class="lang">
-              <button type="button" data-set-lang="zh">中文</button>
-              <button type="button" data-set-lang="en">EN</button>
+          <div class="settings-card" id="language-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Language</div>
+              <div class="lang">
+                <button type="button" data-set-lang="zh">中文</button>
+                <button type="button" data-set-lang="en">EN</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="settings-card" id="rpc-card">
-          <div class="settings-title compact">RPC</div>
-          <div class="field-group">
-            <label class="field-label" for="rpc-mainnet">Mainnet</label>
-            <input id="rpc-mainnet" class="input" type="url" autocomplete="off" spellcheck="false" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="rpc-testnet">Testnet</label>
-            <input id="rpc-testnet" class="input" type="url" autocomplete="off" spellcheck="false" />
-          </div>
-          <button id="btn-save-rpc" class="btn btn-secondary btn-full" type="button">Save</button>
-        </div>
-
-        <div class="settings-card" id="gateway-card">
-          <div class="settings-title compact">Gateways</div>
-          <div class="field-group">
-            <label class="field-label" for="gateway-ipfs">IPFS gateway</label>
-            <input id="gateway-ipfs" class="input" type="url" autocomplete="off" spellcheck="false" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="gateway-arweave">Arweave gateway</label>
-            <input id="gateway-arweave" class="input" type="url" autocomplete="off" spellcheck="false" />
-          </div>
-          <button id="btn-save-gateway" class="btn btn-secondary btn-full" type="button">Save</button>
-        </div>
-
-        <div class="settings-card" id="simulation-cache-card">
-          <div class="settings-row">
-            <div>
-              <div class="settings-title compact">Simulation cache size</div>
-              <div class="settings-desc" id="simulation-cache-size">…</div>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div>
+                <div class="settings-title">Auto-lock timer</div>
+                <div class="settings-desc">Lock wallet after inactivity</div>
+              </div>
+              <select id="settings-autolock" class="input input-compact" aria-label="Auto-lock timer">
+                <option value="5">5 min</option>
+                <option value="15" selected>15 min</option>
+                <option value="30">30 min</option>
+              </select>
             </div>
-            <button id="btn-clear-simulation-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
           </div>
-        </div>
+        </section>
 
-        <div class="settings-card" id="metadata-cache-card">
-          <div class="settings-row">
-            <div>
-              <div class="settings-title compact">Metadata cache size</div>
-              <div class="settings-desc" id="metadata-cache-size">…</div>
+        <section class="settings-section">
+          <h3 class="settings-section-title">Network</h3>
+
+          <div class="settings-card" id="rpc-card">
+            <div class="settings-title compact">RPC</div>
+            <div class="field-group">
+              <label class="field-label" for="rpc-mainnet">Mainnet</label>
+              <input id="rpc-mainnet" class="input" type="url" autocomplete="off" spellcheck="false" />
             </div>
-            <button id="btn-clear-metadata-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+            <div class="field-group">
+              <label class="field-label" for="rpc-testnet">Testnet</label>
+              <input id="rpc-testnet" class="input" type="url" autocomplete="off" spellcheck="false" />
+            </div>
+            <button id="btn-save-rpc" class="btn btn-secondary btn-full" type="button">Save</button>
           </div>
-        </div>
 
-        <div class="settings-card" id="address-book-card">
-          <div class="settings-row">
-            <div class="settings-title compact">Address book</div>
-            <button id="btn-open-address-book" class="btn btn-secondary btn-sm" type="button">Manage</button>
+          <div class="settings-card" id="gateway-card">
+            <div class="settings-title compact">Gateways</div>
+            <div class="field-group">
+              <label class="field-label" for="gateway-ipfs">IPFS gateway</label>
+              <input id="gateway-ipfs" class="input" type="url" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="gateway-arweave">Arweave gateway</label>
+              <input id="gateway-arweave" class="input" type="url" autocomplete="off" spellcheck="false" />
+            </div>
+            <button id="btn-save-gateway" class="btn btn-secondary btn-full" type="button">Save</button>
           </div>
-        </div>
+        </section>
 
-        <div class="settings-card" id="connected-sites-card">
-          <div class="settings-row">
-            <div class="settings-title compact">Connected sites</div>
-            <button id="btn-open-connected-sites" class="btn btn-secondary btn-sm" type="button">Manage</button>
-          </div>
-        </div>
+        <section class="settings-section">
+          <h3 class="settings-section-title">Wallet</h3>
 
-        <div class="settings-card" id="mnemonic-reveal-card">
-          <div class="settings-title compact">Reveal wallet recovery phrase</div>
-          <div class="input-wrap">
-            <input id="reveal-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
-            <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
+          <div class="settings-card" id="address-book-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Address book</div>
+              <button id="btn-open-address-book" class="btn btn-secondary btn-sm" type="button">Manage</button>
+            </div>
           </div>
-          <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
-          <div id="revealed-path-wrap" class="hidden">
-            <div class="settings-title compact">Derivation path</div>
-            <div id="revealed-path-box" class="mnemonic-reveal mono"></div>
-          </div>
-        </div>
 
-        <div class="settings-card hidden" id="private-reveal-card">
-          <div class="settings-title compact">Reveal account private key</div>
-          <div class="input-wrap">
-            <input id="reveal-private-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
-            <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
+          <div class="settings-card" id="connected-sites-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Connected sites</div>
+              <button id="btn-open-connected-sites" class="btn btn-secondary btn-sm" type="button">Manage</button>
+            </div>
           </div>
-          <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
-        </div>
+        </section>
 
-        <div class="settings-card">
-          <div class="settings-title compact">Change wallet password</div>
-          <input id="chg-old-pw" type="password" class="input compact-gap" placeholder="Current password" aria-label="Current password" />
-          <input id="chg-new-pw" type="password" class="input compact-gap" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" />
-          <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
-        </div>
+        <section class="settings-section">
+          <h3 class="settings-section-title">Security</h3>
+
+          <div class="settings-card">
+            <div class="settings-title compact">Change wallet password</div>
+            <input id="chg-old-pw" type="password" class="input compact-gap" placeholder="Current password" aria-label="Current password" />
+            <input id="chg-new-pw" type="password" class="input compact-gap" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" />
+            <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
+          </div>
+
+          <div class="settings-card" id="mnemonic-reveal-card">
+            <div class="settings-title compact">Reveal wallet recovery phrase</div>
+            <div class="input-wrap">
+              <input id="reveal-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+              <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
+            </div>
+            <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
+            <div id="revealed-path-wrap" class="hidden">
+              <div class="settings-title compact">Derivation path</div>
+              <div id="revealed-path-box" class="mnemonic-reveal mono"></div>
+            </div>
+          </div>
+
+          <div class="settings-card hidden" id="private-reveal-card">
+            <div class="settings-title compact">Reveal account private key</div>
+            <div class="input-wrap">
+              <input id="reveal-private-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+              <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
+            </div>
+            <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="settings-section-title">Advanced</h3>
+
+          <div class="settings-card" id="sip018-card">
+            <div class="settings-row">
+              <div class="settings-title compact">SIP-018 signer</div>
+              <button id="btn-open-sip018" class="btn btn-secondary btn-sm" type="button">Open</button>
+            </div>
+          </div>
+
+          <div class="settings-card" id="metadata-cache-card">
+            <div class="settings-row">
+              <div>
+                <div class="settings-title compact">Metadata cache size</div>
+                <div class="settings-desc" id="metadata-cache-size">…</div>
+              </div>
+              <button id="btn-clear-metadata-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div class="settings-card" id="image-cache-card">
+            <div class="settings-row">
+              <div>
+                <div class="settings-title compact">Image cache size</div>
+                <div class="settings-desc" id="image-cache-size">…</div>
+              </div>
+              <button id="btn-clear-image-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div class="settings-card" id="simulation-cache-card">
+            <div class="settings-row">
+              <div>
+                <div class="settings-title compact">Simulation cache size</div>
+                <div class="settings-desc" id="simulation-cache-size">…</div>
+              </div>
+              <button id="btn-clear-simulation-cache" class="btn btn-secondary btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+        </section>
 
         <div id="settings-error" class="error-banner hidden" role="alert"></div>
 
@@ -751,6 +795,50 @@
           <img src="icons/adicity-mark.svg" alt="Adicity" width="24" height="24" />
           <span>Adicity Wallet</span>
         </div>
+      </div>
+    </section>
+
+    <!-- SIP-018 Signer View -->
+    <section id="view-sip018" class="view">
+      <header class="sub-header">
+        <button id="btn-sip018-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 class="sub-title">SIP-018 signer</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <div class="field-group">
+          <label class="field-label" for="sip018-name">Domain name</label>
+          <input id="sip018-name" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="sip018-version">Domain version</label>
+          <input id="sip018-version" class="input mono" type="text" spellcheck="false" autocomplete="off" />
+          <p id="sip018-chain-hint" class="field-hint"></p>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="sip018-extra">Extra fields</label>
+          <textarea id="sip018-extra" class="textarea mono" rows="3" spellcheck="false"></textarea>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="sip018-message">Message</label>
+          <textarea id="sip018-message" class="textarea mono" rows="4" spellcheck="false"></textarea>
+        </div>
+        <div id="sip018-error" class="error-banner hidden" role="alert"></div>
+        <div id="sip018-result" class="hidden">
+          <div class="field-group">
+            <div class="field-label">Signature</div>
+            <div id="sip018-signature" class="mnemonic-reveal mono"></div>
+            <button id="btn-sip018-copy-signature" class="btn btn-secondary btn-sm" type="button">Copy signature</button>
+          </div>
+          <div class="field-group">
+            <div class="field-label">Public key</div>
+            <div id="sip018-public-key" class="mnemonic-reveal mono"></div>
+            <button id="btn-sip018-copy-public-key" class="btn btn-secondary btn-sm" type="button">Copy public key</button>
+          </div>
+        </div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btn-sip018-sign" class="btn btn-primary btn-full" type="button">Sign</button>
       </div>
     </section>
   </div>
