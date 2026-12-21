@@ -37,7 +37,7 @@ function storageArea() {
 }
 const local = storageArea();
 const session = storageArea();
-globalThis.browser = { storage: { local, session }, runtime: { getManifest: () => ({ version: "1.1.1" }) } };
+globalThis.browser = { storage: { local, session }, runtime: { getManifest: () => ({ version: "1.1.2" }) } };
 const sponsored = createRequire(import.meta.url)(outfile);
 const simulation = createRequire(import.meta.url)(simulationFile);
 after(() => rmSync(directory, { recursive: true, force: true }));
