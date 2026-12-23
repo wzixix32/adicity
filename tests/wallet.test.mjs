@@ -71,15 +71,66 @@ async function newMnemonicVault() {
   return { phrase, summary, walletId: summary.id, account: await wallet.getActiveAccount() };
 }
 
-test("vault unlock stores only a session marker, never seed or vault key", async () => {
-  const { phrase } = await newMnemonicVault();
-  assert.equal(storedVault().version, 1);
-  assert.deepEqual([...session.data.keys()], ["adicity.session.expiresAt"]);
+const metadataEncoder = new TextEncoder();
+const metadataDecoder = new TextDecoder();
+const METADATA_AAD = "adicity:v2:metadata";
+
+function bytesToBase64(bytes) {
+  return Buffer.from(bytes).toString("base64");
+}
+
+function base64ToBytes(value) {
+  return new Uint8Array(Buffer.from(value, "base64"));
+}
+
+async function readEncryptedMetadata() {
+  const envelope = structuredClone(local.data.get("adicity.vault"));
+  const metadataKey = session.data.get("adicity.session.metadataKey");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    base64ToBytes(metadataKey),
+    { name: "AES-GCM" },
+    false,
+    ["decrypt", "encrypt"]
+  );
+  const plaintext = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: base64ToBytes(envelope.metadata.iv),
+      additionalData: metadataEncoder.encode(METADATA_AAD),
+    },
+    key,
+    base64ToBytes(envelope.metadata.ciphertext)
+  );
+  return { envelope, key, payload: JSON.parse(metadataDecoder.decode(plaintext)) };
+}
+
+async function writeEncryptedMetadata(envelope, key, payload) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv,
+      additionalData: metadataEncoder.encode(METADATA_AAD),
+    },
+    key,
+    metadataEncoder.encode(JSON.stringify(payload))
+  );
+  envelope.metadata = { iv: bytesToBase64(iv), ciphertext: bytesToBase64(ciphertext) };
+  local.data.set("adicity.vault", envelope);
+}
+
+test("vault unlock stores only the session expiry and metadata key, never seed or vault key", async () => {
+  const { phrase, account } = await newMnemonicVault();
+  assert.equal(storedVault().version, 2);
+  assert.equal(storedVault().wallets, undefined);
+  assert.ok(!JSON.stringify(storedVault()).includes(account.address));
+  assert.deepEqual([...session.data.keys()].sort(), ["adicity.session.expiresAt", "adicity.session.metadataKey"].sort());
   assert.ok(!JSON.stringify([...local.data.values()]).includes(phrase));
   await wallet.lockVault();
   assert.equal(session.data.size, 0);
   await wallet.unlockVault(PASSWORD);
-  assert.deepEqual([...session.data.keys()], ["adicity.session.expiresAt"]);
+  assert.deepEqual([...session.data.keys()].sort(), ["adicity.session.expiresAt", "adicity.session.metadataKey"].sort());
   await wallet.lockVault();
   await assert.rejects(() => wallet.unlockVault(WRONG), /Incorrect password/);
 });
@@ -154,14 +205,16 @@ test("private-key accounts are isolated from mnemonic wallets", async () => {
   const credentials = await wallet.getSigningCredentials(PASSWORD);
   assert.equal(credentials.privateKey, PRIVATE_KEY);
   assert.equal(credentials.address, PRIVATE_ADDRESS);
-  assert.equal(storedVault().privateAccounts.length, 1);
-  assert.equal(storedVault().wallets[0].accounts.length, 1);
+  let view = await wallet.getVaultView();
+  assert.equal(view.privateAccounts.length, 1);
+  assert.equal(view.wallets[0].accounts.length, 1);
 
   await wallet.selectWallet(walletId);
   assert.equal(await wallet.exportMnemonic(PASSWORD), phrase);
   await wallet.removeAccount(imported.id, PASSWORD);
   assert.equal((await wallet.getActiveAccount()).id, account.id);
-  assert.equal(storedVault().privateAccounts.length, 0);
+  view = await wallet.getVaultView();
+  assert.equal(view.privateAccounts.length, 0);
 });
 
 test("private keys can be imported from WIF", async () => {
@@ -183,8 +236,9 @@ test("a private-key vault has no mnemonic wallet and can be extended later", asy
   const created = await wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet", "Imported Only");
   assert.equal(created.type, "private");
   assert.equal(created.address, PRIVATE_ADDRESS);
-  assert.equal(storedVault().wallets.length, 0);
-  assert.equal(storedVault().privateAccounts.length, 1);
+  let view = await wallet.getVaultView();
+  assert.equal(view.wallets.length, 0);
+  assert.equal(view.privateAccounts.length, 1);
   assert.equal(await wallet.getActiveWalletSummary(), undefined);
   assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
   await assert.rejects(() => wallet.exportMnemonic(PASSWORD), /mnemonic wallets/);
@@ -195,7 +249,8 @@ test("a private-key vault has no mnemonic wallet and can be extended later", asy
   const laterWallet = await wallet.addWallet(laterPhrase, "testnet", "Later Wallet", PASSWORD);
   await wallet.selectWallet(laterWallet.id);
   assert.equal(await wallet.exportMnemonic(PASSWORD), laterPhrase);
-  assert.equal(storedVault().privateAccounts.length, 1);
+  view = await wallet.getVaultView();
+  assert.equal(view.privateAccounts.length, 1);
 });
 
 test("mnemonic wallets can delete every derived account and still export or derive", async () => {
@@ -203,7 +258,7 @@ test("mnemonic wallets can delete every derived account and still export or deri
   await wallet.removeAccount(account.id, PASSWORD);
   assert.equal(await wallet.getActiveAccount(), undefined);
   assert.equal((await wallet.getActiveWalletSummary()).id, walletId);
-  assert.equal(storedVault().wallets[0].accounts.length, 0);
+  assert.equal((await wallet.getVaultView()).wallets[0].accounts.length, 0);
   assert.equal(await wallet.exportMnemonic(PASSWORD), phrase);
   const again = await wallet.addDerivedAccount(DEFAULT_PATH, "Again", PASSWORD);
   assert.equal((await wallet.getActiveAccount()).id, again.id);
@@ -231,6 +286,7 @@ test("password changes re-encrypt both mnemonic wallets and private accounts", a
   await wallet.verifyVaultPassword(NEW_PASSWORD);
   assert.equal((await wallet.getSigningCredentials(NEW_PASSWORD)).address, imported.address);
   assert.equal(await wallet.exportPrivateKey(NEW_PASSWORD), PRIVATE_KEY);
+  await wallet.unlockVault(NEW_PASSWORD);
   await wallet.selectWallet(walletId);
   assert.equal(await wallet.exportMnemonic(NEW_PASSWORD), phrase);
   await assert.rejects(() => wallet.exportMnemonic(PASSWORD), /Incorrect password/);
@@ -240,20 +296,24 @@ test("AAD rejects swapped encrypted wallet records and tampered account metadata
   await resetStorage();
   await wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet", "One");
   await wallet.addWallet(wallet.newMnemonic(), "testnet", "Two", PASSWORD);
-  const current = storedVault();
-  const [first, second] = current.wallets;
-  current.wallets = [
-    { ...first, iv: second.iv, ciphertext: second.ciphertext },
-    { ...second, iv: first.iv, ciphertext: first.ciphertext },
-  ];
-  local.data.set("adicity.vault", current);
+  {
+    const { envelope, key, payload } = await readEncryptedMetadata();
+    const [first, second] = payload.wallets;
+    payload.wallets = [
+      { ...first, iv: second.iv, ciphertext: second.ciphertext },
+      { ...second, iv: first.iv, ciphertext: first.ciphertext },
+    ];
+    await writeEncryptedMetadata(envelope, key, payload);
+  }
   await assert.rejects(() => wallet.unlockVault(PASSWORD), /Incorrect password/);
 
   await resetStorage();
   await wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet", "Imported");
-  const vault = storedVault();
-  vault.privateAccounts[0].address = getAddressFromPrivateKey("22".repeat(32) + "01", "testnet");
-  local.data.set("adicity.vault", vault);
+  {
+    const { envelope, key, payload } = await readEncryptedMetadata();
+    payload.privateAccounts[0].address = getAddressFromPrivateKey("22".repeat(32) + "01", "testnet");
+    await writeEncryptedMetadata(envelope, key, payload);
+  }
   await assert.rejects(() => wallet.getSigningCredentials(PASSWORD), /Stored account does not match/);
 });
 

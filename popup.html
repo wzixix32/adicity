@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Adicity Wallet</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="theme-init.js"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -648,6 +649,16 @@
               <div class="lang">
                 <button type="button" data-set-lang="zh">中文</button>
                 <button type="button" data-set-lang="en">EN</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card" id="theme-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Theme</div>
+              <div class="segmented theme-switch" role="group" aria-label="Theme">
+                <button type="button" class="seg-btn active" data-set-theme="dark" aria-pressed="true">Dark</button>
+                <button type="button" class="seg-btn" data-set-theme="light" aria-pressed="false">Light</button>
               </div>
             </div>
           </div>

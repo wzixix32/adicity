@@ -1,4 +1,6 @@
 export const SESSION_EXPIRES_KEY = "adicity.session.expiresAt";
+export const SESSION_METADATA_KEY = "adicity.session.metadataKey";
+export const THEME_KEY = "adicity.theme";
 export const CONNECTED_SITES_KEY = "adicity.connectedSites";
 export const AUTOLOCK_KEY = "adicity.autolockMinutes";
 export const AUTOLOCK_MINUTES = [5, 15, 30] as const;

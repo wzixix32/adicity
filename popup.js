@@ -8,13 +8,12 @@ import * as adicityAddressBook from "./address-book-api.js";
 import * as adicityClarityCache from "./clarity-cache-api.js";
 import * as adicityImageStore from "./image-store-api.js";
 import * as adicitySitePermissions from "./site-permissions-api.js";
-import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, DEFAULT_AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY } from "./constants-api.js";
+import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, DEFAULT_AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY, THEME_KEY } from "./constants-api.js";
 import { identiconDataUri } from "./avatar-hash-api.js";
 import { normalizeActivityPage } from "./activity-api.js";
 import { bindLanguageSwitch, currentLanguage, displayName, getStoredLanguage, markLanguageButtons, startDomTranslations, tr } from "./i18n-api.js";
 import * as adicityBns from "./bns-api.js";
 import * as adicitySip018 from "./sip018-api.js";
-const VAULT_KEY = "adicity.vault";
 const TOKENS_KEY = "adicity.tokens";
 const COLLECTIBLE_COLLECTIONS_KEY = "adicity.nftcollections";
 
@@ -79,6 +78,48 @@ const storage = (() => {
     },
   };
 })();
+
+/** @returns {"dark" | "light"} */
+function getStoredTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+/** @param {"dark" | "light"} theme */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll("[data-set-theme]").forEach((button) => {
+    const active = button.getAttribute("data-set-theme") === theme;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+/** @param {string} theme */
+function setTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {
+    // The switch still works in this window if storage is unavailable.
+  }
+  applyTheme(next);
+}
+
+function bindThemeSwitch() {
+  applyTheme(getStoredTheme());
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-set-theme]") : null;
+    if (!target) return;
+    setTheme(target.getAttribute("data-set-theme") || "dark");
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_KEY) applyTheme(getStoredTheme());
+  });
+}
 
 /** @param {string} addr */
 function shortAddress(addr) {
@@ -700,10 +741,10 @@ function activeAccount() {
 
 // --- Session & Vault Operations ---
 async function refreshVaultState() {
-  state.vault = await storage.getLocal(VAULT_KEY);
+  state.vault = (await adicityWallet.getVaultView()) ?? null;
   const sess = await storage.getSession([SESSION_EXPIRES_KEY]);
   const expiresAt = sess[SESSION_EXPIRES_KEY];
-  state.unlocked = typeof expiresAt === "number" && Date.now() <= expiresAt;
+  state.unlocked = typeof expiresAt === "number" && Date.now() <= expiresAt && Boolean(state.vault);
   scheduleSessionExpiry(expiresAt);
 }
 
@@ -3468,6 +3509,7 @@ function bindEvents() {
 // --- Bootstrap ---
 async function init() {
   bindLanguageSwitch();
+  bindThemeSwitch();
   const storedLanguage = getStoredLanguage();
   if (!storedLanguage) {
     document.documentElement.lang = "und";
@@ -3485,18 +3527,17 @@ async function init() {
     state.ttlMinutes = storedTtl;
     $("settings-autolock").value = String(storedTtl);
   }
-  state.vault = await storage.getLocal(VAULT_KEY);
-  const vault = state.vault;
-  const hasEntities = Boolean(vault && ((vault.wallets?.length ?? 0) > 0 || (vault.privateAccounts?.length ?? 0) > 0));
-  if (!hasEntities) {
+  const hasVault = await adicityWallet.hasVault();
+  if (!hasVault) {
     openAddOrImport(true, "mnemonic");
     return;
   }
 
+  state.vault = (await adicityWallet.getVaultView()) ?? null;
   state.addressBook = await adicityAddressBook.getAddressBookEntries();
   const sess = await storage.getSession([SESSION_EXPIRES_KEY]);
   const expiresAt = sess[SESSION_EXPIRES_KEY];
-  if (typeof expiresAt === "number" && Date.now() <= expiresAt) {
+  if (state.vault && typeof expiresAt === "number" && Date.now() <= expiresAt) {
     state.unlocked = true;
     showView("view-dashboard");
     scheduleSessionExpiry(expiresAt);
@@ -3528,6 +3569,7 @@ function scheduleSessionExpiry(expiresAt) {
 async function expireUiSession() {
   if (!state.unlocked) return;
   state.unlocked = false;
+  state.vault = null;
   clearUnlockPasswordField();
   try {
     await adicityWallet.lockVault();

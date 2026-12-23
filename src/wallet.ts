@@ -1,5 +1,5 @@
 import { createStorageKey } from "./storage";
-import { DEFAULT_SESSION_TTL_MS, SESSION_EXPIRES_KEY } from "./constants";
+import { DEFAULT_SESSION_TTL_MS, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { HDKey } from "@scure/bip32";
@@ -14,7 +14,7 @@ import {
 } from "@stacks/transactions";
 
 export type Network = "mainnet" | "testnet";
-export const VAULT_VERSION = 1;
+export const VAULT_VERSION = 2;
 
 export type WalletErrorCode =
   | "NOT_INITIALIZED"
@@ -74,19 +74,33 @@ export interface PrivateAccountRecord {
   ciphertext: string;
 }
 
+interface VaultKdf {
+  algorithm: "PBKDF2-SHA256";
+  salt: string;
+  iterations: number;
+}
+
+interface EncryptedPayload {
+  iv: string;
+  ciphertext: string;
+}
+
 // The vault is the single encrypted container for this extension install. One password
-// protects every wallet and imported private-key account stored in it.
+// protects every wallet, imported private-key account, and all of their metadata.
 export interface StoredVault {
   version: typeof VAULT_VERSION;
-  kdf: {
-    algorithm: "PBKDF2-SHA256";
-    salt: string;
-    iterations: number;
-  };
+  kdf: VaultKdf;
   wallets: WalletRecord[];
   privateAccounts: PrivateAccountRecord[];
   activeWalletId: string | null;
   activePrivateAccountId: string | null;
+}
+
+interface EncryptedVaultRecord {
+  version: typeof VAULT_VERSION;
+  kdf: VaultKdf;
+  wrappedMetadataKey: EncryptedPayload;
+  metadata: EncryptedPayload;
 }
 
 export interface WalletSummary {
@@ -141,8 +155,9 @@ const PBKDF2_ITERATIONS = 600_000;
 const MIN_PASSWORD_LENGTH = 8;
 const VALID_MNEMONIC_WORD_COUNTS = new Set([12, 15, 18, 21, 24]);
 
-const vaultStore = createStorageKey<StoredVault>("adicity.vault", "local");
+const vaultStore = createStorageKey<EncryptedVaultRecord>("adicity.vault", "local");
 const sessionExpiresStore = createStorageKey<number>(SESSION_EXPIRES_KEY, "session");
+const sessionMetadataKeyStore = createStorageKey<string>(SESSION_METADATA_KEY, "session");
 
 let vaultMutex: Promise<void> = Promise.resolve();
 function withVaultLock<T>(task: () => Promise<T>): Promise<T> {
@@ -308,12 +323,15 @@ function accountMetaFromPrivateKey(
 }
 
 function walletAad(walletId: string): string {
-  return `adicity:v${VAULT_VERSION}:wallet:${walletId}`;
+  return `adicity:v1:wallet:${walletId}`;
 }
 
 function privateAccountAad(accountId: string): string {
-  return `adicity:v${VAULT_VERSION}:private:${accountId}`;
+  return `adicity:v1:private:${accountId}`;
 }
+
+const WRAPPED_METADATA_KEY_AAD = "adicity:v2:metadata-key";
+const METADATA_AAD = "adicity:v2:metadata";
 
 async function encryptSecretWithKey(
   secret: string,
@@ -344,6 +362,119 @@ async function decryptSecretWithKey(
   } catch {
     throw new WalletError("INVALID_PASSWORD", "Incorrect password");
   }
+}
+
+function isKdf(value: unknown): value is VaultKdf {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    record.algorithm === "PBKDF2-SHA256" &&
+    typeof record.salt === "string" &&
+    typeof record.iterations === "number"
+  );
+}
+
+function isEncryptedPayload(value: unknown): value is EncryptedPayload {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.iv === "string" && typeof record.ciphertext === "string";
+}
+
+function isEncryptedVaultRecord(value: unknown): value is EncryptedVaultRecord {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return (
+    record.version === VAULT_VERSION &&
+    isKdf(record.kdf) &&
+    isEncryptedPayload(record.wrappedMetadataKey) &&
+    isEncryptedPayload(record.metadata)
+  );
+}
+
+function generateMetadataKey(): string {
+  return bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function importMetadataKey(metadataKey: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    "raw",
+    asCryptoBytes(base64ToBytes(metadataKey)),
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+function vaultMetadataPayload(vault: StoredVault): string {
+  return JSON.stringify({
+    version: VAULT_VERSION,
+    wallets: vault.wallets,
+    privateAccounts: vault.privateAccounts,
+    activeWalletId: vault.activeWalletId,
+    activePrivateAccountId: vault.activePrivateAccountId,
+  });
+}
+
+async function encryptVaultMetadata(vault: StoredVault, metadataKey: string): Promise<EncryptedPayload> {
+  const key = await importMetadataKey(metadataKey);
+  return encryptSecretWithKey(vaultMetadataPayload(vault), key, METADATA_AAD);
+}
+
+async function decryptVaultMetadata(record: EncryptedVaultRecord, metadataKey: string): Promise<StoredVault> {
+  const key = await importMetadataKey(metadataKey);
+  const text = await decryptSecretWithKey(record.metadata, key, METADATA_AAD);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== "object") throw new Error("Invalid vault payload");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
+  }
+  if (
+    payload.version !== VAULT_VERSION ||
+    !Array.isArray(payload.wallets) ||
+    !Array.isArray(payload.privateAccounts)
+  ) {
+    throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
+  }
+  return {
+    version: VAULT_VERSION,
+    kdf: record.kdf,
+    wallets: payload.wallets as WalletRecord[],
+    privateAccounts: payload.privateAccounts as PrivateAccountRecord[],
+    activeWalletId: typeof payload.activeWalletId === "string" ? payload.activeWalletId : null,
+    activePrivateAccountId: typeof payload.activePrivateAccountId === "string" ? payload.activePrivateAccountId : null,
+  };
+}
+
+async function encryptMetadataKey(metadataKey: string, vaultKey: CryptoKey): Promise<EncryptedPayload> {
+  return encryptSecretWithKey(metadataKey, vaultKey, WRAPPED_METADATA_KEY_AAD);
+}
+
+async function decryptMetadataKey(payload: EncryptedPayload, vaultKey: CryptoKey): Promise<string> {
+  return decryptSecretWithKey(payload, vaultKey, WRAPPED_METADATA_KEY_AAD);
+}
+
+async function buildEncryptedVaultRecord(
+  vault: StoredVault,
+  vaultKey: CryptoKey,
+  metadataKey: string
+): Promise<EncryptedVaultRecord> {
+  return {
+    version: VAULT_VERSION,
+    kdf: vault.kdf,
+    wrappedMetadataKey: await encryptMetadataKey(metadataKey, vaultKey),
+    metadata: await encryptVaultMetadata(vault, metadataKey),
+  };
+}
+
+async function persistVaultMetadata(vault: StoredVault, metadataKey: string): Promise<void> {
+  const record = await vaultStore.get();
+  if (!isEncryptedVaultRecord(record)) {
+    throw new WalletError("VALIDATION_ERROR", "Vault format mismatch");
+  }
+  await vaultStore.set({ ...record, metadata: await encryptVaultMetadata(vault, metadataKey) });
 }
 
 async function newPrivateAccountRecord(
@@ -424,30 +555,64 @@ function activePrivateRecord(vault: StoredVault): PrivateAccountRecord | undefin
   return vault.privateAccounts.find((account) => account.id === vault.activePrivateAccountId);
 }
 
-async function requireVault(): Promise<StoredVault> {
-  const vault = await vaultStore.get();
-  if (!vault) {
-    throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
-  }
-  if (!vault.wallets.length && !vault.privateAccounts.length) {
-    throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
-  }
-  return vault;
-}
-
-async function startSession(ttlMs = DEFAULT_SESSION_TTL_MS): Promise<void> {
-  await browser.storage.session.set({ [sessionExpiresStore.key]: Date.now() + ttlMs });
+async function startSession(metadataKey: string, ttlMs = DEFAULT_SESSION_TTL_MS): Promise<void> {
+  await browser.storage.session.set({
+    [sessionExpiresStore.key]: Date.now() + ttlMs,
+    [sessionMetadataKeyStore.key]: metadataKey,
+  });
 }
 
 async function isSessionValid(): Promise<boolean> {
-  const result = await browser.storage.session.get([sessionExpiresStore.key]);
+  const result = await browser.storage.session.get([sessionExpiresStore.key, sessionMetadataKeyStore.key]);
   const expiresAt = result[sessionExpiresStore.key] as number | undefined;
-  if (typeof expiresAt !== "number") return false;
-  if (Date.now() > expiresAt) {
+  const metadataKey = result[sessionMetadataKeyStore.key] as string | undefined;
+  if (typeof expiresAt !== "number") {
+    if (metadataKey !== undefined) await lockVault();
+    return false;
+  }
+  if (Date.now() > expiresAt || typeof metadataKey !== "string" || !metadataKey) {
     await lockVault();
     return false;
   }
   return true;
+}
+
+async function getSessionVault(): Promise<{ vault: StoredVault; metadataKey: string } | undefined> {
+  if (!(await isSessionValid())) return undefined;
+  const metadataKey = await sessionMetadataKeyStore.get();
+  if (typeof metadataKey !== "string" || !metadataKey) return undefined;
+  const record = await vaultStore.get();
+  if (!isEncryptedVaultRecord(record)) return undefined;
+  try {
+    return { vault: await decryptVaultMetadata(record, metadataKey), metadataKey };
+  } catch {
+    return undefined;
+  }
+}
+
+async function requireSessionVault(): Promise<{ vault: StoredVault; metadataKey: string }> {
+  const record = await vaultStore.get();
+  if (!record) throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
+  const session = await getSessionVault();
+  if (!session) throw new WalletError("LOCKED", "Wallet is locked");
+  return session;
+}
+
+async function loadVaultWithPassword(password: string): Promise<{
+  vault: StoredVault;
+  vaultKey: CryptoKey;
+  metadataKey: string;
+}> {
+  const record = await vaultStore.get();
+  if (!record) throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
+  if (!isEncryptedVaultRecord(record)) {
+    throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
+  }
+  const vaultKey = await vaultKeyForPassword(record, password);
+  const metadataKey = await decryptMetadataKey(record.wrappedMetadataKey, vaultKey);
+  const vault = await decryptVaultMetadata(record, metadataKey);
+  await assertVaultPassword(vault, vaultKey);
+  return { vault, vaultKey, metadataKey };
 }
 
 const PASSWORD_ATTEMPTS_KEY = "adicity.passwordAttempts";
@@ -524,7 +689,6 @@ async function updateActiveWallet(
     ...vault,
     wallets: vault.wallets.map((w) => (w.id === updated.id ? updated : w)),
   };
-  await vaultStore.set(nextVault);
   return { vault: nextVault, wallet: updated };
 }
 
@@ -532,13 +696,22 @@ async function vaultKeyForPassword(vault: { kdf: StoredVault["kdf"] }, password:
   return derivePasswordKey(password, base64ToBytes(vault.kdf.salt), vault.kdf.iterations);
 }
 
-async function assertVaultPassword(vault: StoredVault, key: CryptoKey): Promise<void> {
-  const wallet = activeWalletRecord(vault) ?? vault.wallets[0];
+async function assertVaultPassword(
+  vault: Pick<StoredVault, "wallets" | "privateAccounts" | "activeWalletId" | "activePrivateAccountId">,
+  key: CryptoKey
+): Promise<void> {
+  const activeWallet = vault.activeWalletId
+    ? vault.wallets.find((wallet) => wallet.id === vault.activeWalletId)
+    : undefined;
+  const wallet = activeWallet ?? vault.wallets[0];
   if (wallet) {
     await decryptWalletRecord(wallet, key);
     return;
   }
-  const privateAccount = activePrivateRecord(vault) ?? vault.privateAccounts[0];
+  const activePrivate = vault.activePrivateAccountId
+    ? vault.privateAccounts.find((account) => account.id === vault.activePrivateAccountId)
+    : undefined;
+  const privateAccount = activePrivate ?? vault.privateAccounts[0];
   if (privateAccount) {
     await decryptPrivateAccountRecord(privateAccount, key);
     return;
@@ -548,15 +721,8 @@ async function assertVaultPassword(vault: StoredVault, key: CryptoKey): Promise<
 
 export async function verifyVaultPassword(password: string): Promise<void> {
   await withPasswordGuardedVault(async () => {
-    const vault = await readVault();
-    await assertVaultPassword(vault, await vaultKeyForPassword(vault, password));
+    await loadVaultWithPassword(password);
   });
-}
-
-async function readVault(): Promise<StoredVault> {
-  const stored = await vaultStore.get();
-  if (!stored) throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
-  return stored;
 }
 
 export async function touchSession(ttlMs = DEFAULT_SESSION_TTL_MS): Promise<number | undefined> {
@@ -615,8 +781,9 @@ export async function createVault(
       activePrivateAccountId: null,
     };
 
-    await vaultStore.set(vault);
-    await startSession();
+    const metadataKey = generateMetadataKey();
+    await vaultStore.set(await buildEncryptedVaultRecord(vault, key, metadataKey));
+    await startSession(metadataKey);
     return toWalletSummary(vault, record);
   });
 }
@@ -650,8 +817,9 @@ export async function createVaultFromPrivateKey(
       activeWalletId: null,
       activePrivateAccountId: record.id,
     };
-    await vaultStore.set(vault);
-    await startSession();
+    const metadataKey = generateMetadataKey();
+    await vaultStore.set(await buildEncryptedVaultRecord(vault, key, metadataKey));
+    await startSession(metadataKey);
     return toPublicPrivateAccount(record, 0, true);
   });
 }
@@ -661,25 +829,21 @@ export async function unlockVault(
   ttlMs = DEFAULT_SESSION_TTL_MS
 ): Promise<WalletSummary | undefined> {
   return withPasswordGuardedVault(async () => {
-    const vault = await readVault();
-    const key = await vaultKeyForPassword(vault, password);
-    await assertVaultPassword(vault, key);
-    await startSession(ttlMs);
+    const { vault, metadataKey } = await loadVaultWithPassword(password);
+    await startSession(metadataKey, ttlMs);
     const activeWallet = activeWalletRecord(vault);
     return activeWallet ? toWalletSummary(vault, activeWallet) : undefined;
   });
 }
 
 export async function lockVault(): Promise<void> {
-  await browser.storage.session.remove(sessionExpiresStore.key);
+  await browser.storage.session.remove([sessionExpiresStore.key, sessionMetadataKeyStore.key]);
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   return withPasswordGuardedVault(async () => {
     assertValidPassword(newPassword);
-    const vault = await requireVault();
-    const oldKey = await vaultKeyForPassword(vault, currentPassword);
-    await assertVaultPassword(vault, oldKey);
+    const { vault, vaultKey: oldKey, metadataKey } = await loadVaultWithPassword(currentPassword);
 
     const newSalt = crypto.getRandomValues(new Uint8Array(16));
     const newKey = await derivePasswordKey(newPassword, newSalt, PBKDF2_ITERATIONS);
@@ -705,8 +869,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
       wallets: updatedWallets,
       privateAccounts: updatedPrivateAccounts,
     };
-    await vaultStore.set(nextVault);
-    await sessionExpiresStore.remove();
+    await vaultStore.set(await buildEncryptedVaultRecord(nextVault, newKey, metadataKey));
+    await lockVault();
   });
 }
 
@@ -717,9 +881,7 @@ export async function addWallet(
   password: string
 ): Promise<WalletSummary> {
   return withPasswordGuardedVault(async () => {
-    const vault = await requireVault();
-    const vaultKey = await vaultKeyForPassword(vault, password);
-    await assertVaultPassword(vault, vaultKey);
+    const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const normalized = normalizeMnemonicInput(mnemonic);
 
     const privateKey = derivePrivateKey(normalized, DEFAULT_PATH);
@@ -752,27 +914,25 @@ export async function addWallet(
       activeWalletId: record.id,
       wallets: [...vault.wallets, record],
     };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     return toWalletSummary(nextVault, record);
   });
 }
 
 export async function selectWallet(walletId: string): Promise<WalletSummary> {
   return withVaultLock(async () => {
-    const vault = await requireVault();
+    const { vault, metadataKey } = await requireSessionVault();
     const record = vault.wallets.find((w) => w.id === walletId);
     if (!record) throw new WalletError("NOT_FOUND", "Wallet not found");
     const nextVault: StoredVault = { ...vault, activeWalletId: record.id, activePrivateAccountId: null };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     return toWalletSummary(nextVault, record);
   });
 }
 
 export async function removeWallet(walletId: string, password: string): Promise<WalletSummary | undefined> {
   return withPasswordGuardedVault(async () => {
-    const vault = await requireVault();
-    const key = await vaultKeyForPassword(vault, password);
-    await assertVaultPassword(vault, key);
+    const { vault, metadataKey } = await loadVaultWithPassword(password);
     const remainingWallets = vault.wallets.filter((w) => w.id !== walletId);
     if (remainingWallets.length === vault.wallets.length) {
       throw new WalletError("NOT_FOUND", "Wallet not found");
@@ -797,7 +957,7 @@ export async function removeWallet(walletId: string, password: string): Promise<
       activePrivateAccountId,
       wallets: remainingWallets,
     };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     const nextActive = activeWalletRecord(nextVault);
     return nextActive ? toWalletSummary(nextVault, nextActive) : undefined;
   });
@@ -806,7 +966,7 @@ export async function removeWallet(walletId: string, password: string): Promise<
 export async function renameWallet(walletId: string, name: string): Promise<WalletSummary> {
   return withVaultLock(async () => {
     const nextName = normalizeDisplayName(name, "Wallet");
-    const vault = await requireVault();
+    const { vault, metadataKey } = await requireSessionVault();
     const record = vault.wallets.find((w) => w.id === walletId);
     if (!record) throw new WalletError("NOT_FOUND", "Wallet not found");
     const updated = { ...record, name: nextName };
@@ -814,21 +974,22 @@ export async function renameWallet(walletId: string, name: string): Promise<Wall
       ...vault,
       wallets: vault.wallets.map((w) => (w.id === walletId ? updated : w)),
     };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     return toWalletSummary(nextVault, updated);
   });
 }
 
 export async function getActiveWalletSummary(): Promise<WalletSummary | undefined> {
-  const vault = (await vaultStore.get()) as StoredVault | undefined;
-  if (!vault) return undefined;
+  const session = await getSessionVault();
+  if (!session) return undefined;
+  const { vault } = session;
   const activeWallet = activeWalletRecord(vault);
   if (!activeWallet) return undefined;
   return toWalletSummary(vault, activeWallet);
 }
 
 export async function listAccounts(): Promise<PublicAccount[]> {
-  const vault = await requireVault();
+  const { vault } = await requireSessionVault();
   const activeWallet = activeWalletRecord(vault);
   if (!activeWallet) return [];
   return activeWallet.accounts.map((meta, index) =>
@@ -837,8 +998,9 @@ export async function listAccounts(): Promise<PublicAccount[]> {
 }
 
 export async function getActiveAccount(): Promise<PublicAccount | undefined> {
-  const vault = (await vaultStore.get()) as StoredVault | undefined;
-  if (!vault) return undefined;
+  const session = await getSessionVault();
+  if (!session) return undefined;
+  const { vault } = session;
   const privateAccount = activePrivateRecord(vault);
   if (privateAccount) {
     const index = vault.privateAccounts.findIndex((account) => account.id === privateAccount.id);
@@ -852,9 +1014,19 @@ export async function getActiveAccount(): Promise<PublicAccount | undefined> {
   return meta ? toPublicAccount(meta, activeWallet.network, resolvedIndex, activeWallet.activeAccountId) : undefined;
 }
 
+export async function hasVault(): Promise<boolean> {
+  const record = await vaultStore.get();
+  return isEncryptedVaultRecord(record);
+}
+
+export async function getVaultView(): Promise<StoredVault | undefined> {
+  const session = await getSessionVault();
+  return session?.vault;
+}
+
 export async function selectAccount(accountId: string): Promise<PublicAccount> {
   return withVaultLock(async () => {
-    const vault = await requireVault();
+    const { vault, metadataKey } = await requireSessionVault();
     const privateIndex = vault.privateAccounts.findIndex((account) => account.id === accountId);
     if (privateIndex >= 0) {
       const nextVault: StoredVault = {
@@ -862,7 +1034,7 @@ export async function selectAccount(accountId: string): Promise<PublicAccount> {
         activeWalletId: null,
         activePrivateAccountId: accountId,
       };
-      await vaultStore.set(nextVault);
+      await persistVaultMetadata(nextVault, metadataKey);
       return toPublicPrivateAccount(vault.privateAccounts[privateIndex], privateIndex, true);
     }
     const { vault: updatedVault, wallet } = await updateActiveWallet(vault, (active) => {
@@ -872,7 +1044,7 @@ export async function selectAccount(accountId: string): Promise<PublicAccount> {
       return { ...active, activeAccountId: accountId };
     });
     const nextVault: StoredVault = { ...updatedVault, activeWalletId: wallet.id, activePrivateAccountId: null };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     const index = wallet.accounts.findIndex((a) => a.id === accountId);
     return toPublicAccount(wallet.accounts[index], wallet.network, index, wallet.activeAccountId);
   });
@@ -884,10 +1056,10 @@ function defaultDerivedAccountName(account: number, change: number, addressIndex
 
 export async function addDerivedAccount(path: string, name: string | undefined, password: string): Promise<PublicAccount> {
   return withPasswordGuardedVault(async () => {
-    const vault = await requireVault();
+    const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const activeWallet = activeWalletRecord(vault);
     if (!activeWallet) throw new WalletError("NOT_FOUND", "Wallet not found");
-    const mnemonic = await decryptWalletRecord(activeWallet, await vaultKeyForPassword(vault, password));
+    const mnemonic = await decryptWalletRecord(activeWallet, vaultKey);
     const parsedPath = parseDerivationPath(path);
 
     if (activeWallet.accounts.some((a) => a.path === parsedPath.path)) {
@@ -909,11 +1081,12 @@ export async function addDerivedAccount(path: string, name: string | undefined, 
       throw new WalletError("DUPLICATE_ACCOUNT", "This account already exists");
     }
 
-    const { wallet } = await updateActiveWallet(vault, (active) => ({
+    const { vault: updatedVault, wallet } = await updateActiveWallet(vault, (active) => ({
       ...active,
       activeAccountId: meta.id,
       accounts: [...active.accounts, meta],
     }));
+    await persistVaultMetadata(updatedVault, metadataKey);
     const index = wallet.accounts.length - 1;
     return toPublicAccount(meta, wallet.network, index, wallet.activeAccountId);
   });
@@ -926,9 +1099,7 @@ export async function importPrivateAccount(
   password: string
 ): Promise<PublicAccount> {
   return withPasswordGuardedVault(async () => {
-    const vault = await requireVault();
-    const vaultKey = await vaultKeyForPassword(vault, password);
-    await assertVaultPassword(vault, vaultKey);
+    const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const privateKey = normalizePrivateKey(privateKeyInput);
     const record = await newPrivateAccountRecord(
       privateKey,
@@ -948,16 +1119,14 @@ export async function importPrivateAccount(
       activeWalletId: null,
       activePrivateAccountId: record.id,
     };
-    await vaultStore.set(nextVault);
+    await persistVaultMetadata(nextVault, metadataKey);
     return toPublicPrivateAccount(record, nextVault.privateAccounts.length - 1, true);
   });
 }
 
 export async function removeAccount(accountId: string, password: string): Promise<void> {
   return withPasswordGuardedVault(async () => {
-    const vault = await requireVault();
-    const key = await vaultKeyForPassword(vault, password);
-    await assertVaultPassword(vault, key);
+    const { vault, metadataKey } = await loadVaultWithPassword(password);
 
     const privateIndex = vault.privateAccounts.findIndex((account) => account.id === accountId);
     if (privateIndex >= 0) {
@@ -977,7 +1146,7 @@ export async function removeAccount(accountId: string, password: string): Promis
         activePrivateAccountId,
         activeWalletId,
       };
-      await vaultStore.set(nextVault);
+      await persistVaultMetadata(nextVault, metadataKey);
       return;
     }
 
@@ -989,14 +1158,14 @@ export async function removeAccount(accountId: string, password: string): Promis
     const wallets = vault.wallets.map((entry, index) =>
       index === walletIndex ? { ...entry, accounts, activeAccountId } : entry
     );
-    await vaultStore.set({ ...vault, wallets });
+    await persistVaultMetadata({ ...vault, wallets }, metadataKey);
   });
 }
 
 export async function renameAccount(accountId: string, name: string): Promise<PublicAccount> {
   return withVaultLock(async () => {
     const nextName = normalizeDisplayName(name, "Account");
-    const vault = await requireVault();
+    const { vault, metadataKey } = await requireSessionVault();
     const privateIndex = vault.privateAccounts.findIndex((account) => account.id === accountId);
     if (privateIndex >= 0) {
       const updated = { ...vault.privateAccounts[privateIndex], name: nextName };
@@ -1004,10 +1173,10 @@ export async function renameAccount(accountId: string, name: string): Promise<Pu
         ...vault,
         privateAccounts: vault.privateAccounts.map((account) => account.id === accountId ? updated : account),
       };
-      await vaultStore.set(nextVault);
+      await persistVaultMetadata(nextVault, metadataKey);
       return toPublicPrivateAccount(updated, privateIndex, updated.id === vault.activePrivateAccountId);
     }
-    const { wallet } = await updateActiveWallet(vault, (active) => {
+    const { vault: updatedVault, wallet } = await updateActiveWallet(vault, (active) => {
       if (!active.accounts.some((a) => a.id === accountId)) {
         throw new WalletError("NOT_FOUND", "Account not found");
       }
@@ -1016,6 +1185,7 @@ export async function renameAccount(accountId: string, name: string): Promise<Pu
         accounts: active.accounts.map((a) => (a.id === accountId ? { ...a, name: nextName } : a)),
       };
     });
+    await persistVaultMetadata(updatedVault, metadataKey);
     const index = wallet.accounts.findIndex((a) => a.id === accountId);
     return toPublicAccount(wallet.accounts[index], wallet.network, index, wallet.activeAccountId);
   });
@@ -1023,7 +1193,7 @@ export async function renameAccount(accountId: string, name: string): Promise<Pu
 
 export async function setNetwork(network: Network): Promise<PublicAccount[]> {
   return withVaultLock(async () => {
-    const vault = await requireVault();
+    const { vault, metadataKey } = await requireSessionVault();
     const activePrivate = activePrivateRecord(vault);
     if (activePrivate) {
       const updated: PrivateAccountRecord = {
@@ -1035,17 +1205,18 @@ export async function setNetwork(network: Network): Promise<PublicAccount[]> {
         ...vault,
         privateAccounts: vault.privateAccounts.map((account) => account.id === updated.id ? updated : account),
       };
-      await vaultStore.set(nextVault);
+      await persistVaultMetadata(nextVault, metadataKey);
       const index = nextVault.privateAccounts.findIndex((account) => account.id === updated.id);
       return [toPublicPrivateAccount(updated, index, true)];
     }
-    const { wallet } = await updateActiveWallet(vault, (active) => {
+    const { vault: updatedVault, wallet } = await updateActiveWallet(vault, (active) => {
       const updatedAccounts: AccountMeta[] = active.accounts.map((meta) => ({
         ...meta,
         address: getAddressFromPublicKey(meta.publicKey, network),
       }));
       return { ...active, network, accounts: updatedAccounts };
     });
+    await persistVaultMetadata(updatedVault, metadataKey);
     return wallet.accounts.map((meta, index) =>
       toPublicAccount(meta, wallet.network, index, wallet.activeAccountId)
     );
@@ -1054,8 +1225,7 @@ export async function setNetwork(network: Network): Promise<PublicAccount[]> {
 
 export async function getSigningCredentials(password: string, accountId?: string): Promise<SigningCredentials> {
   return withPasswordGuardedVault(async () => {
-    const vault = await readVault();
-    const key = await vaultKeyForPassword(vault, password);
+    const { vault, vaultKey: key } = await loadVaultWithPassword(password);
     const activePrivate = activePrivateRecord(vault);
     if (activePrivate) {
       if (accountId && accountId !== activePrivate.id) throw new WalletError("NOT_FOUND", "Account not found");
@@ -1101,8 +1271,7 @@ export async function getSigningCredentialsForAddress(
   network: Network
 ): Promise<SigningCredentials> {
   return withPasswordGuardedVault(async () => {
-    const vault = await readVault();
-    const key = await vaultKeyForPassword(vault, password);
+    const { vault, vaultKey: key } = await loadVaultWithPassword(password);
 
     const privateAccount = vault.privateAccounts.find(
       (account) => account.network === network && account.address === address
@@ -1149,27 +1318,25 @@ export async function getSigningCredentialsForAddress(
 
 export async function exportMnemonic(password: string): Promise<string> {
   return withPasswordGuardedVault(async () => {
-    const vault = await readVault();
+    const { vault, vaultKey } = await loadVaultWithPassword(password);
     const activeWallet = activeWalletRecord(vault);
     if (!activeWallet) {
       throw new WalletError("VALIDATION_ERROR", "Recovery phrase is only available for mnemonic wallets");
     }
-    const key = await vaultKeyForPassword(vault, password);
-    return decryptWalletRecord(activeWallet, key);
+    return decryptWalletRecord(activeWallet, vaultKey);
   });
 }
 
 export async function exportPrivateKey(password: string, accountId?: string): Promise<string> {
   return withPasswordGuardedVault(async () => {
-    const vault = await readVault();
+    const { vault, vaultKey } = await loadVaultWithPassword(password);
     const account = accountId
       ? vault.privateAccounts.find((entry) => entry.id === accountId)
       : activePrivateRecord(vault);
     if (!account) {
       throw new WalletError("VALIDATION_ERROR", "Private key is only available for imported accounts");
     }
-    const key = await vaultKeyForPassword(vault, password);
-    return decryptPrivateAccountRecord(account, key);
+    return decryptPrivateAccountRecord(account, vaultKey);
   });
 }
 

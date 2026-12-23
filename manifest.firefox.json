@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Adicity Wallet",
   "short_name": "Adicity",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "A Stacks wallet extension for Chromium and Firefox",
   "icons": {
     "16": "icons/adicity-mark.svg",
@@ -15,10 +15,10 @@
     "default_title": "Adicity Wallet",
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "icons/toolbar-glyph-dark.svg",
-      "32": "icons/toolbar-glyph-dark.svg",
-      "48": "icons/toolbar-glyph-dark.svg",
-      "128": "icons/toolbar-glyph-dark.svg"
+      "16": "icons/toolbar-colored.svg",
+      "32": "icons/toolbar-colored.svg",
+      "48": "icons/toolbar-colored.svg",
+      "128": "icons/toolbar-colored.svg"
     },
     "theme_icons": [
       {

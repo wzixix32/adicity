@@ -305,6 +305,9 @@ const ZH: Record<string, string> = {
   // Settings
   "Settings": "設置",
   "General": "通用",
+  "Theme": "主題",
+  "Dark": "深色",
+  "Light": "淺色",
   "Security": "安全",
   "Advanced": "高級",
   "Auto-Lock Timer": "自動鎖定時間",

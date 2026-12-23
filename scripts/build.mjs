@@ -85,6 +85,7 @@ const commonFiles = [
   "popup.html",
   "popup.js",
   "browser-compat.js",
+  "theme-init.js",
   "styles.css",
   "qrcode.js",
   "package.json",

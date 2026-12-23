@@ -25,7 +25,7 @@ import { getStacksNetwork } from "./rpc";
 import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
 import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
 import { buildTransactionPreview } from "./simulation";
-import { SESSION_EXPIRES_KEY } from "./constants";
+import { SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
 import { handleRemoteFetch } from "./remote-fetch";
 import { withPendingNonce } from "./nonce-manager";
@@ -72,10 +72,11 @@ type PendingApproval = {
 };
 
 async function checkSessionExpiry() {
-  const data = await browser.storage.session.get([SESSION_EXPIRES_KEY]);
+  const data = await browser.storage.session.get([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
   const expiresAt = data[SESSION_EXPIRES_KEY];
-  if (typeof expiresAt === "number" && Date.now() > expiresAt) {
-    await browser.storage.session.remove(SESSION_EXPIRES_KEY);
+  const active = typeof expiresAt === "number" && Date.now() <= expiresAt && typeof data[SESSION_METADATA_KEY] === "string";
+  if (!active && ((SESSION_EXPIRES_KEY in data) || (SESSION_METADATA_KEY in data))) {
+    await browser.storage.session.remove([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
   }
 }
 
@@ -178,6 +179,7 @@ function assertApprovalRequestAllowed(origin: string): void {
 async function rejectStaleApprovalContexts(): Promise<void> {
   if (!pendingApprovals.size) return;
   const active = await getActiveAccount();
+  if (!active) return;
   for (const [id, pending] of [...pendingApprovals]) {
     if (!pending.context || matchesActiveApprovalContext(active, pending.context)) continue;
     rejectApproval(id, new Error("Active account changed. Reopen the request to approve the current account."), true);

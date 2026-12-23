@@ -37,3 +37,61 @@ test("every CSS variable reference resolves to a declared token", () => {
     assert.ok(definedTokens.has(token), `undefined CSS token: --${token}`);
   }
 });
+
+test("popup and approval stylesheets define a light theme palette", () => {
+  const approvalCss = readFileSync(new URL("../approval.css", import.meta.url), "utf8");
+  const tokens = [
+    "bg",
+    "surface",
+    "surface-2",
+    "border",
+    "border-strong",
+    "text",
+    "muted",
+    "accent-bright",
+    "danger",
+    "highlight",
+    "highlight-ink",
+  ];
+  for (const source of [css, approvalCss]) {
+    const block = source.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/);
+    assert.ok(block, "missing light theme token block");
+    for (const token of tokens) {
+      assert.match(block[1], new RegExp(`--${token}\\s*:`), `light theme missing --${token}`);
+    }
+  }
+});
+
+test("shared light theme tokens stay aligned between popup and approval", () => {
+  const approvalCss = readFileSync(new URL("../approval.css", import.meta.url), "utf8");
+  const readPalette = (source) => {
+    const block = source.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/);
+    assert.ok(block, "missing light theme token block");
+    return Object.fromEntries(
+      [...block[1].matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map((match) => [
+        match[1],
+        match[2].replace(/\s+/g, "").replace(/(?<![0-9])\.(?=\d)/g, "0."),
+      ])
+    );
+  };
+  const popupPalette = readPalette(css);
+  const approvalPalette = readPalette(approvalCss);
+  const shared = Object.keys(popupPalette).filter((token) => token in approvalPalette);
+  assert.ok(shared.length > 10);
+  for (const token of shared) {
+    assert.equal(popupPalette[token], approvalPalette[token], `light token differs between stylesheets: --${token}`);
+  }
+});
+
+test("theme preference initializes before content and can be switched in settings", () => {
+  const initScript = readFileSync(new URL("../theme-init.js", import.meta.url), "utf8");
+  assert.match(initScript, /localStorage\.getItem\("adicity\.theme"\)/);
+  assert.match(initScript, /"light" : "dark"/);
+  for (const page of ["popup.html", "approval.html"]) {
+    const html = readFileSync(new URL(`../${page}`, import.meta.url), "utf8");
+    assert.ok(html.includes('<script src="theme-init.js"></script>'), `${page} should load the theme initializer`);
+  }
+  const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
+  assert.match(popupHtml, /class="seg-btn active" data-set-theme="dark" aria-pressed="true">Dark</);
+  assert.match(popupHtml, /data-set-theme="light" aria-pressed="false">Light</);
+});

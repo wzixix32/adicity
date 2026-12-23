@@ -1,10 +1,21 @@
-import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY } from "./constants";
+import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY, THEME_KEY } from "./constants";
 import { CONNECT_METHODS, FEE_METHODS } from "./methods";
 import type { ClaritySimulationMessage, ClaritySimulationRequest } from "./clarity-simulation";
 import { displayName, startDomTranslations, tr } from "./i18n";
 
 (() => {
   const app = document.getElementById("app") as HTMLElement;
+  function applyStoredTheme() {
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+    } catch {
+      document.documentElement.dataset.theme = "dark";
+    }
+  }
+  applyStoredTheme();
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_KEY) applyStoredTheme();
+  });
   startDomTranslations();
   const byId = <T extends HTMLElement>(elementId: string): T => {
     const element = document.getElementById(elementId);
@@ -50,9 +61,13 @@ import { displayName, startDomTranslations, tr } from "./i18n";
 
   async function isUnlocked() {
     try {
-      const data = await browser.storage.session.get([SESSION_EXPIRES_KEY]);
+      const data = await browser.storage.session.get([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
       const expiresAt = data[SESSION_EXPIRES_KEY];
-      return typeof expiresAt === "number" && Date.now() <= expiresAt;
+      return (
+        typeof expiresAt === "number" &&
+        Date.now() <= expiresAt &&
+        typeof data[SESSION_METADATA_KEY] === "string"
+      );
     } catch {
       return false;
     }
