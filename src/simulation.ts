@@ -93,10 +93,6 @@ const POST_CONDITION_VERBS: Record<string, string> = {
   "not-sent": "does not send",
 };
 
-const tokenSummaryCache = new Map<string, { at: number; value: TokenSummary }>();
-const abiCache = new Map<string, { at: number; value: any | null }>();
-const CACHE_MS = 15_000;
-
 function field(label: string, value: string, options: Partial<PreviewField> = {}): PreviewField {
   return { label, value, ...options };
 }
@@ -182,9 +178,6 @@ async function loadPostConditionTokens(
 }
 
 async function readTokenSummary(contract: string, owner: string, network: Network): Promise<TokenSummary> {
-  const key = `${network}:${contract}:${owner}`;
-  const cached = tokenSummaryCache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
   const readValue = async (functionName: string, args: any[] = []) => {
     try {
       return unwrapClarity(await readContract(contract, functionName, args, owner, network));
@@ -205,20 +198,13 @@ async function readTokenSummary(contract: string, owner: string, network: Networ
     decimals: Number.isInteger(decimals) && decimals >= 0 ? decimals : undefined,
     balance: balanceRaw === undefined || balanceRaw === null ? undefined : String(balanceRaw),
   };
-  tokenSummaryCache.set(key, { at: Date.now(), value: summary });
   return summary;
 }
 
 async function loadContractAbi(contractAddress: string, contractName: string, network: Network): Promise<any | null> {
-  const key = `${network}:${contractAddress}.${contractName}`;
-  const cached = abiCache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
   try {
-    const abi = await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) } as any);
-    abiCache.set(key, { at: Date.now(), value: abi });
-    return abi;
+    return await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) } as any);
   } catch {
-    abiCache.set(key, { at: Date.now(), value: null });
     return null;
   }
 }

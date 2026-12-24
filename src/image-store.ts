@@ -1,8 +1,9 @@
 // Persistent cache for remote image blobs, backed by IndexedDB. Images supplied as
 // data URIs are not duplicated here because they are already part of their metadata.
+import { MAX_REMOTE_IMAGE_BYTES } from "./limits";
 
 export const IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024;
-export const IMAGE_CACHE_MAX_ENTRY_BYTES = 12 * 1024 * 1024;
+export const IMAGE_CACHE_MAX_ENTRY_BYTES = MAX_REMOTE_IMAGE_BYTES;
 
 const IMAGE_CACHE_DB = "adicity.images";
 const META_STORE = "meta";

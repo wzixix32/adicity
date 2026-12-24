@@ -1,5 +1,5 @@
 import { createStorageKey } from "./storage";
-import { DEFAULT_SESSION_TTL_MS, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
+import { DEFAULT_SESSION_TTL_MS, MIN_PASSWORD_LENGTH, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { HDKey } from "@scure/bip32";
@@ -152,7 +152,6 @@ function asCryptoBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 const DEFAULT_PATH = "m/44'/5757'/0'/0/0";
 const PBKDF2_ITERATIONS = 600_000;
-const MIN_PASSWORD_LENGTH = 8;
 const VALID_MNEMONIC_WORD_COUNTS = new Set([12, 15, 18, 21, 24]);
 
 const vaultStore = createStorageKey<EncryptedVaultRecord>("adicity.vault", "local");

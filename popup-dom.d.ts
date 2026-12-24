@@ -44,7 +44,7 @@ interface PopupElementMap {
   "btn-change-pw": HTMLButtonElement;
   "btn-clear-metadata-cache": HTMLButtonElement;
   "btn-clear-image-cache": HTMLButtonElement;
-  "btn-clear-simulation-cache": HTMLButtonElement;
+  "btn-clear-contract-cache": HTMLButtonElement;
   "btn-connected-sites-back": HTMLButtonElement;
   "btn-copy-add-mnemonic": HTMLButtonElement;
   "btn-dashboard-derive": HTMLButtonElement;
@@ -205,8 +205,8 @@ interface PopupElementMap {
   "send-review-recipient": HTMLElement;
   "settings-autolock": HTMLSelectElement;
   "settings-error": HTMLElement;
-  "simulation-cache-card": HTMLElement;
-  "simulation-cache-size": HTMLElement;
+  "contract-cache-card": HTMLElement;
+  "contract-cache-size": HTMLElement;
   "tab-activity": HTMLElement;
   "tab-assets": HTMLElement;
   "tab-button-activity": HTMLButtonElement;
@@ -246,8 +246,6 @@ interface PopupElementMap {
   "view-unlock": HTMLElement;
   "wallets-list": HTMLElement;
   "wallets-section-head": HTMLElement;
-  "receive-bns-card": HTMLElement;
-  "receive-bns-list": HTMLElement;
   "send-recipient-hint": HTMLElement;
   "nft-send-recipient-hint": HTMLElement;
   "btn-open-sip018": HTMLButtonElement;

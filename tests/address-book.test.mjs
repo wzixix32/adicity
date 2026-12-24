@@ -90,3 +90,36 @@ test("removes entries by id", async () => {
   assert.deepEqual(await addressBook.getAddressBookEntries(), []);
 });
 
+test("remembers auto-discovered addresses without replacing existing contacts", async () => {
+  await reset();
+  const third = getAddressFromPrivateKey("33".repeat(32), "testnet");
+  await addressBook.saveAddressBookEntry({ name: "Existing", address: TESTNET_ADDRESS });
+  const entries = await addressBook.rememberAddressBookEntries([
+    { address: TESTNET_ADDRESS, name: "Replacement" },
+    { address: MAINNET_ADDRESS, name: "Mainnet label" },
+    { address: third },
+    { address: "SP_NOT_VALID" },
+    { address: `${TESTNET_ADDRESS}.contract` },
+  ]);
+  const byAddress = new Map(entries.map((entry) => [entry.address, entry]));
+  assert.equal(entries.length, 3);
+  assert.equal(byAddress.get(TESTNET_ADDRESS).name, "Existing");
+  assert.equal(byAddress.get(MAINNET_ADDRESS).name, "Mainnet label");
+  assert.equal(byAddress.get(MAINNET_ADDRESS).network, "mainnet");
+  assert.equal(byAddress.get(third).name, `${third.slice(0, 6)}...${third.slice(-5)}`);
+  assert.equal(byAddress.get(third).network, "testnet");
+  assert.deepEqual(await addressBook.rememberAddressBookEntries([{ address: third, name: "Again" }]), entries);
+});
+
+test("serializes manual and automatic address-book writes", async () => {
+  await reset();
+  const extra = Array.from({ length: 5 }, (_, index) => getAddressFromPrivateKey(String(index + 44).repeat(32), "mainnet"));
+  await Promise.all([
+    addressBook.saveAddressBookEntry({ name: "Manual", address: TESTNET_ADDRESS }),
+    ...extra.map((address) => addressBook.rememberAddressBookEntries([{ address }])),
+  ]);
+  const entries = await addressBook.getAddressBookEntries();
+  assert.equal(entries.length, extra.length + 1);
+  assert.ok(entries.some((entry) => entry.address === TESTNET_ADDRESS && entry.name === "Manual"));
+  for (const address of extra) assert.ok(entries.some((entry) => entry.address === address));
+});

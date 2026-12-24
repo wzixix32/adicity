@@ -15,6 +15,7 @@ export { fetchRemoteImageBlob as fetchSafeImageBlob } from "./remote-client";
 import { currentGateways } from "./gateways";
 import { refreshGatewayCache } from "./gateways";
 import { runInFlight } from "./inflight";
+import { MAX_JSON_RESPONSE_BYTES, RPC_READ_TIMEOUT_MS } from "./limits";
 export { clearMetadataCaches } from "./metadata-cache";
 export { getMetadataCacheStats } from "./metadata-cache";
 export { isValidContractId, isValidPrincipal, isValidPrincipalOrContract, parseContract } from "./address";
@@ -111,9 +112,6 @@ interface HiroFtMetadataResponse {
   image_canonical_uri?: string;
   metadata?: TokenMetadata;
 }
-
-const FETCH_TIMEOUT_MS = 8_000;
-const MAX_METADATA_BYTES = 512 * 1024;
 
 const PRIVATE_HOST_RE =
   /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[::1\]|.*\.local)$/i;
@@ -370,7 +368,7 @@ export function mergeMetadataObjects<T extends Record<string, unknown>>(primary:
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
-  timeoutMs = FETCH_TIMEOUT_MS
+  timeoutMs = RPC_READ_TIMEOUT_MS
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -381,7 +379,7 @@ export async function fetchWithTimeout(
   }
 }
 
-export async function readJsonWithLimit<T>(response: Response, maxBytes = MAX_METADATA_BYTES): Promise<T> {
+export async function readJsonWithLimit<T>(response: Response, maxBytes = MAX_JSON_RESPONSE_BYTES): Promise<T> {
   const text = await readResponseText(response, maxBytes);
   return JSON.parse(text) as T;
 }
@@ -394,7 +392,7 @@ export function readMetadataDataUri(uri: string): TokenMetadata {
   if (parsed.base64) {
     const decoded = decodeBase64Loose(parsed.payload);
     if (!decoded) throw new Error("Invalid base64 metadata payload");
-    if (decoded.bytes.length > MAX_METADATA_BYTES) throw new Error("Metadata payload exceeds size limit");
+    if (decoded.bytes.length > MAX_JSON_RESPONSE_BYTES) throw new Error("Metadata payload exceeds size limit");
     texts.push(new TextDecoder().decode(decoded.bytes));
     texts.push(decodeUriText(parsed.payload));
   } else {
@@ -403,7 +401,7 @@ export function readMetadataDataUri(uri: string): TokenMetadata {
     if (inferred) texts.push(new TextDecoder().decode(inferred.bytes));
   }
   for (const text of texts) {
-    if (text.length > MAX_METADATA_BYTES) throw new Error("Metadata payload exceeds size limit");
+    if (text.length > MAX_JSON_RESPONSE_BYTES) throw new Error("Metadata payload exceeds size limit");
     try {
       return parseMetadataText(text) as TokenMetadata;
     } catch { /* try the next supported decoding path */ }
@@ -442,7 +440,7 @@ export async function readContract(
     return await Promise.race([
       request,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Contract read timed out")), FETCH_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error("Contract read timed out")), RPC_READ_TIMEOUT_MS);
       }),
     ]);
   } finally {

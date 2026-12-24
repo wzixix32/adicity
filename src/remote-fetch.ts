@@ -1,9 +1,8 @@
 import { bytesToBase64, readResponseBytes, readResponseText } from "./http";
 import { FALLBACK_IPFS_GATEWAY } from "./gateways";
+import { MAX_JSON_RESPONSE_BYTES, MAX_REMOTE_IMAGE_BYTES as MAX_IMAGE_BYTES, REMOTE_FETCH_TIMEOUT_MS } from "./limits";
+export { MAX_JSON_RESPONSE_BYTES as MAX_REMOTE_JSON_BYTES, MAX_REMOTE_IMAGE_BYTES } from "./limits";
 
-export const MAX_REMOTE_JSON_BYTES = 512 * 1024;
-export const MAX_REMOTE_IMAGE_BYTES = 4 * 1024 * 1024;
-const REMOTE_FETCH_TIMEOUT_MS = 15_000;
 const JSON_CONTENT_TYPES = new Set([
   "application/json",
   "text/json",
@@ -66,10 +65,10 @@ async function fetchRemote(url: string, kind: "json" | "image", noCache: boolean
     const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (kind === "json") {
       if (!JSON_CONTENT_TYPES.has(contentType)) throw new Error("Remote metadata is not JSON");
-      return { kind, contentType, text: await readResponseText(response, MAX_REMOTE_JSON_BYTES) };
+      return { kind, contentType, text: await readResponseText(response, MAX_JSON_RESPONSE_BYTES) };
     }
     if (!IMAGE_CONTENT_TYPES.has(contentType)) throw new Error("Remote resource is not a supported image");
-    const bytes = await readResponseBytes(response, MAX_REMOTE_IMAGE_BYTES);
+    const bytes = await readResponseBytes(response, MAX_IMAGE_BYTES);
     return { kind, contentType, base64: bytesToBase64(bytes) };
   } finally {
     clearTimeout(timer);

@@ -29,6 +29,7 @@ import { SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
 import { handleRemoteFetch } from "./remote-fetch";
 import { withPendingNonce } from "./nonce-manager";
+import { rememberAddressBookEntries } from "./address-book";
 import {
   createSponsorHandoff,
   hasSponsorSignature,
@@ -218,6 +219,14 @@ async function withNonceForSend<T>(
   return withPendingNonce(account.address, account.network, network, run);
 }
 
+async function rememberOutgoingRecipient(recipient: unknown): Promise<void> {
+  try {
+    await rememberAddressBookEntries([{ address: String(recipient ?? "") }]);
+  } catch {
+    // Address-book maintenance must not make a broadcast transaction fail.
+  }
+}
+
 async function deployContract(params: any, context: ApprovalContext) {
   const account = await credentialsFor(params.network, params.password, context);
   const network = await getStacksNetwork(account.network);
@@ -269,7 +278,9 @@ async function transferSip9Nft(params: any, context: ApprovalContext) {
     let tx = await build(0n);
     const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
     tx = await build(fee);
-    return broadcastStacksTransaction(tx, network);
+    const result = await broadcastStacksTransaction(tx, network);
+    await rememberOutgoingRecipient(params.recipient);
+    return result;
   });
 }
 
@@ -293,7 +304,9 @@ async function sendStx(params: any, context: ApprovalContext) {
     let tx = await build(0n);
     const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
     tx = await build(fee);
-    return broadcastStacksTransaction(tx, network);
+    const result = await broadcastStacksTransaction(tx, network);
+    await rememberOutgoingRecipient(params.recipient);
+    return result;
   });
 }
 
@@ -324,7 +337,9 @@ async function sendSip10(params: any, context: ApprovalContext) {
     let tx = await build(0n);
     const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
     tx = await build(fee);
-    return broadcastStacksTransaction(tx, network);
+    const result = await broadcastStacksTransaction(tx, network);
+    await rememberOutgoingRecipient(params.recipient);
+    return result;
   });
 }
 

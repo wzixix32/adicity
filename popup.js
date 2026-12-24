@@ -8,7 +8,18 @@ import * as adicityAddressBook from "./address-book-api.js";
 import * as adicityClarityCache from "./clarity-cache-api.js";
 import * as adicityImageStore from "./image-store-api.js";
 import * as adicitySitePermissions from "./site-permissions-api.js";
-import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, DEFAULT_AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY, THEME_KEY } from "./constants-api.js";
+import {
+  ACTIVITY_PAGE_LIMIT,
+  ADDRESS_BOOK_IMPORTED_IDS_KEY,
+  AUTOLOCK_KEY,
+  AUTOLOCK_MINUTES,
+  DEFAULT_AUTOLOCK_MINUTES,
+  IMAGE_FAILURE_TTL_MS,
+  MAX_CACHED_IMAGES,
+  MIN_PASSWORD_LENGTH,
+  SESSION_EXPIRES_KEY,
+  THEME_KEY,
+} from "./constants-api.js";
 import { identiconDataUri } from "./avatar-hash-api.js";
 import { normalizeActivityPage } from "./activity-api.js";
 import { bindLanguageSwitch, currentLanguage, displayName, getStoredLanguage, markLanguageButtons, startDomTranslations, tr } from "./i18n-api.js";
@@ -17,14 +28,11 @@ import * as adicitySip018 from "./sip018-api.js";
 const TOKENS_KEY = "adicity.tokens";
 const COLLECTIBLE_COLLECTIONS_KEY = "adicity.nftcollections";
 
-const MIN_PASSWORD_LENGTH = 8;
-
 const DEFAULT_TOKENS = {
   mainnet: ["SM3VDXK3WZZSA84XXFKAFAF15NNZX32CTSG82JFQ4.sbtc-token::sbtc-token"],
   testnet: ["SN3VMHXEN64ZZF71JQ5VESXDWTR301XTTXGF4J8F1.sbtc-token::sbtc-token"],
 };
 const DEFAULT_NFT_COLLECTIONS = adicityBns.defaultBnsCollections();
-let receiveBnsSeq = 0;
 
 // --- Storage Adapter ---
 const storage = (() => {
@@ -137,8 +145,6 @@ const failedImages = new Map();
 const invalidatedImages = new Set();
 /** @type {Set<string>} */
 const imageObjectUrls = new Set();
-const IMAGE_FAILURE_TTL_MS = 10_000;
-const MAX_CACHED_IMAGES = 96;
 let imageTrimScheduled = false;
 let imageCacheGeneration = 0;
 
@@ -492,10 +498,6 @@ function showView(viewId) {
   clearUnlockPasswordField();
   if (viewId !== "view-add-wallet") clearAddFormSecrets();
   if (viewId !== "view-settings") clearSettingsSecrets();
-  if (viewId !== "view-receive") {
-    receiveBnsSeq += 1;
-    hideReceiveBns();
-  }
   if (viewId !== "view-sip018") clearSip018Result();
   document.querySelectorAll(".view").forEach((el) => el.classList.remove("active"));
   $(viewId)?.classList.add("active");
@@ -511,68 +513,6 @@ function focusActiveView(viewId) {
   if (viewId === "view-unlock") target = $("unlock-password");
   else if (viewId === "view-language") target = /** @type {HTMLElement | null} */ (view.querySelector("button"));
   target?.focus({ preventScroll: true });
-}
-
-function hideReceiveBns() {
-  const card = $("receive-bns-card");
-  const list = $("receive-bns-list");
-  card?.classList.add("hidden");
-  if (list) list.textContent = "";
-}
-
-/** @param {string} primaryFqdn @param {Array<{ fqdn: string }>} names */
-function sortBnsNames(primaryFqdn, names) {
-  return [...names].sort((left, right) => {
-    if (left.fqdn === primaryFqdn) return -1;
-    if (right.fqdn === primaryFqdn) return 1;
-    return left.fqdn.localeCompare(right.fqdn);
-  });
-}
-
-/** @param {{ primary: import("./bns-api").BnsNameInfo | null, names: import("./bns-api").BnsNameInfo[] }} profile */
-function renderReceiveBns(profile) {
-  const card = $("receive-bns-card");
-  const list = $("receive-bns-list");
-  if (!card || !list) return;
-  const primaryFqdn = profile.primary?.fqdn || "";
-  const names = sortBnsNames(primaryFqdn, profile.names);
-  list.textContent = "";
-  if (!names.length) {
-    card.classList.add("hidden");
-    return;
-  }
-  for (const info of names) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "receive-bns-name";
-    button.title = tr("Copy BNS name");
-    const nameEl = document.createElement("span");
-    nameEl.className = "mono";
-    nameEl.textContent = info.fqdn;
-    button.append(nameEl);
-    if (info.fqdn === primaryFqdn) {
-      const badge = document.createElement("span");
-      badge.className = "receive-bns-primary";
-      badge.textContent = tr("Primary");
-      button.append(badge);
-    }
-    button.addEventListener("click", () => void copyText(info.fqdn, tr("BNS name copied")));
-    list.appendChild(button);
-  }
-  card.classList.remove("hidden");
-}
-
-/** @param {{ address: string, network: import("./wallet-api").Network }} account @param {import("./wallet-api").Network} network */
-async function loadReceiveBns(account, network) {
-  const seq = ++receiveBnsSeq;
-  hideReceiveBns();
-  try {
-    const profile = await adicityBns.getBnsProfile(account.address, network);
-    if (seq !== receiveBnsSeq) return;
-    renderReceiveBns(profile);
-  } catch {
-    if (seq === receiveBnsSeq) hideReceiveBns();
-  }
 }
 
 function clearSip018Result() {
@@ -617,17 +557,16 @@ function bindBnsRecipientHint(inputId, hintId) {
       clearHint();
       return;
     }
-    const parsed = adicityBns.parseBnsName(raw);
-    if (!parsed) {
+    if (!adicityBns.parseBnsRecipient(raw)) {
       clearHint();
       return;
     }
     hint.textContent = tr("Resolving BNS name…");
     hint.classList.remove("hidden");
     try {
-      const resolved = await adicityBns.resolveBnsName(parsed.fqdn, account.network);
-      if (request !== seq || input.value.trim() !== raw) return;
-      hint.textContent = tr("{name} resolves to {address}", { name: resolved.fqdn, address: resolved.owner });
+      const resolved = await adicityBns.resolveRecipient(raw, account.network);
+      if (request !== seq || input.value.trim() !== raw || !resolved.bns) return;
+      hint.textContent = tr("{name} resolves to {address}", { name: resolved.bns.fqdn, address: resolved.address });
       hint.classList.remove("hidden");
     } catch {
       if (request !== seq || input.value.trim() !== raw) return;
@@ -746,6 +685,7 @@ async function refreshVaultState() {
   const expiresAt = sess[SESSION_EXPIRES_KEY];
   state.unlocked = typeof expiresAt === "number" && Date.now() <= expiresAt && Boolean(state.vault);
   scheduleSessionExpiry(expiresAt);
+  if (state.unlocked) scheduleImportedAddressCollection();
 }
 
 /** @param {string} mnemonic @param {string} password @param {import("./wallet-api").Network} network @param {string} [walletName] */
@@ -974,7 +914,7 @@ async function loadTokens(network, acct) {
 
 /** @param {import("./wallet-api").Network} network @param {{ address: string }} account @param {number} [offset] */
 async function loadActivityPage(network, account, offset = 0) {
-  const limit = 20;
+  const limit = ACTIVITY_PAGE_LIMIT;
   const base = await adicityRpc.getRpcUrl(network);
   const response = await adicityMetadata.fetchWithTimeout(
     `${base}/extended/v1/address/${encodeURIComponent(account.address)}/transactions_with_transfers?limit=${limit}&offset=${offset}&unanchored=false`
@@ -1958,6 +1898,15 @@ function resetAddressBookForm() {
   showError("address-book-error", "");
 }
 
+/** @param {string} primaryFqdn @param {Array<{ fqdn: string }>} names */
+function sortBnsNames(primaryFqdn, names) {
+  return [...names].sort((left, right) => {
+    if (left.fqdn === primaryFqdn) return -1;
+    if (right.fqdn === primaryFqdn) return 1;
+    return left.fqdn.localeCompare(right.fqdn);
+  });
+}
+
 function renderAddressBookView() {
   const list = $("address-book-list");
   list.textContent = "";
@@ -2046,16 +1995,17 @@ async function submitAddressBookEntry() {
     const network = activeNetwork();
     const parsedBns = adicityMetadata.isValidPrincipalOrContract(addressInput, network)
       ? null
-      : adicityBns.parseBnsName(addressInput);
+      : adicityBns.parseBnsRecipient(addressInput);
     let address = addressInput;
     let bnsLabel = "";
     if (parsedBns) {
-      const resolved = await adicityBns.resolveBnsName(parsedBns.fqdn, network, { refresh: true });
-      if (!adicityMetadata.isValidPrincipal(resolved.owner, network)) {
+      const resolved = await adicityBns.resolveRecipient(addressInput, network);
+      if (!resolved.bns) throw new Error("Unable to resolve BNS name");
+      if (!adicityMetadata.isValidPrincipal(resolved.address, network)) {
         throw new Error("BNS name must resolve to a standard Stacks address");
       }
-      address = resolved.owner;
-      bnsLabel = resolved.fqdn;
+      address = resolved.address;
+      bnsLabel = resolved.bns.fqdn;
     }
     const nameInput = $("address-book-name").value;
     state.addressBook = await adicityAddressBook.saveAddressBookEntry({
@@ -2071,6 +2021,95 @@ async function submitAddressBookEntry() {
   } finally {
     setButtonBusy(button, false);
   }
+}
+
+// Auto-add each imported private-key account once. Recording account IDs keeps
+// later refreshes from recreating address-book entries that the user removed.
+/**
+ * @typedef {Object} ImportedAddressBookState
+ * @property {number} version
+ * @property {string[]} importedPrivateAccountIds
+ */
+
+/** @param {unknown} value @returns {ImportedAddressBookState} */
+function normalizeImportedAddressBookState(value) {
+  const source = value && typeof value === "object" ? /** @type {Record<string, unknown>} */ (value) : {};
+  /** @param {unknown} raw @returns {string[]} */
+  const strings = (raw) => Array.isArray(raw)
+    ? [...new Set(raw.map((item) => typeof item === "string" ? item.trim() : "").filter(Boolean))]
+    : [];
+  return {
+    version: 1,
+    importedPrivateAccountIds: strings(source.importedPrivateAccountIds),
+  };
+}
+
+async function readImportedAddressBookState() {
+  let stored;
+  try {
+    stored = await storage.getLocal(ADDRESS_BOOK_IMPORTED_IDS_KEY);
+  } catch {
+    stored = undefined;
+  }
+  return normalizeImportedAddressBookState(stored);
+}
+
+/** @param {ImportedAddressBookState} record */
+async function saveImportedAddressBookState(record) {
+  try {
+    await storage.setLocal(ADDRESS_BOOK_IMPORTED_IDS_KEY, record);
+  } catch {
+    // A failed marker write only means the next open may retry the update.
+  }
+}
+
+/** @param {Array<{ address: string, name?: string }>} candidates */
+async function rememberAddressBookCandidates(candidates) {
+  if (!candidates.length) return true;
+  try {
+    state.addressBook = await adicityAddressBook.rememberAddressBookEntries(candidates);
+    if ($("view-address-book").classList.contains("active")) renderAddressBookView();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function collectImportedPrivateAccounts() {
+  if (!state.unlocked || !state.vault) return;
+  const record = await readImportedAddressBookState();
+  const seen = new Set(record.importedPrivateAccountIds);
+  const imported = (state.vault.privateAccounts || [])
+    .filter((account) => account && !seen.has(account.id));
+  if (!imported.length) return;
+  const saved = await rememberAddressBookCandidates(imported.map((account) => ({ address: account.address, name: account.name })));
+  if (!saved) return;
+  for (const account of imported) seen.add(account.id);
+  await saveImportedAddressBookState({
+    version: 1,
+    importedPrivateAccountIds: [...seen],
+  });
+}
+
+let importedAddressCollectionRunning = false;
+let importedAddressCollectionQueued = false;
+
+function scheduleImportedAddressCollection() {
+  if (!state.unlocked || !state.vault) return;
+  if (importedAddressCollectionRunning) {
+    importedAddressCollectionQueued = true;
+    return;
+  }
+  importedAddressCollectionRunning = true;
+  void collectImportedPrivateAccounts()
+    .catch(() => {})
+    .finally(() => {
+      importedAddressCollectionRunning = false;
+      if (importedAddressCollectionQueued) {
+        importedAddressCollectionQueued = false;
+        scheduleImportedAddressCollection();
+      }
+    });
 }
 
 /** @param {string} type @param {string} id @param {string} name */
@@ -2527,7 +2566,6 @@ function bindEvents() {
       }
     }
     showView("view-receive");
-    void loadReceiveBns(acct, network);
   });
   $("btn-receive-back").addEventListener("click", () => showView("view-dashboard"));
   $("btn-receive-copy").addEventListener("click", () => {
@@ -2594,7 +2632,7 @@ function bindEvents() {
     const feePriority = /** @type {"low" | "standard" | "high" | "custom"} */ ($("send-fee-priority").value);
     const customFeeText = $("send-custom-fee").value.trim();
     if (!sender) { showError("send-error", "Wallet is locked"); return; }
-    if (!adicityBns.parseBnsName(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
+    if (!adicityBns.parseBnsRecipient(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
       showError("send-error", "Invalid Stacks recipient address or BNS name");
       return;
     }
@@ -3060,7 +3098,7 @@ function bindEvents() {
       return;
     }
     const recipient = $("nft-send-recipient").value.trim();
-    if (!adicityBns.parseBnsName(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
+    if (!adicityBns.parseBnsRecipient(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
       showError("nft-send-error", "Invalid Stacks recipient address or BNS name");
       return;
     }
@@ -3153,6 +3191,7 @@ function bindEvents() {
       } else {
         result = await adicitySend.sendNft(review.contract, review.assetName, review.tokenId, review.recipient, sendOptions);
       }
+      await rememberAddressBookCandidates([{ address: review.recipient, name: review.recipientBns || undefined }]);
       state.sendReview = null;
       showToast(tr("Sent {txid}…", { txid: result.txid.slice(0, 10) }));
       if (review.kind === "nft") {
@@ -3181,7 +3220,7 @@ function bindEvents() {
     $("rpc-testnet").value = state.rpcConfig.testnet;
     $("gateway-ipfs").value = state.gatewayConfig.ipfs;
     $("gateway-arweave").value = state.gatewayConfig.arweave;
-    void updateSimulationCacheStats();
+    void updateContractCacheStats();
     void updateMetadataCacheStats();
     void updateImageCacheStats();
     showView("view-settings");
@@ -3312,8 +3351,8 @@ function bindEvents() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  async function updateSimulationCacheStats() {
-    const target = $("simulation-cache-size");
+  async function updateContractCacheStats() {
+    const target = $("contract-cache-size");
     if (!target) return;
     try {
       const stats = await adicityClarityCache.getClarityCacheStats();
@@ -3345,16 +3384,16 @@ function bindEvents() {
     }
   }
 
-  $("btn-clear-simulation-cache").addEventListener("click", async () => {
+  $("btn-clear-contract-cache").addEventListener("click", async () => {
     showError("settings-error", "");
-    const button = $("btn-clear-simulation-cache");
+    const button = $("btn-clear-contract-cache");
     setButtonBusy(button, true);
     try {
       await adicityClarityCache.clearClarityCache();
-      showToast("Simulation cache cleared");
-      await updateSimulationCacheStats();
+      showToast("Contract cache cleared");
+      await updateContractCacheStats();
     } catch (err) {
-      showError("settings-error", errorMessage(err) || "Unable to clear simulation cache");
+      showError("settings-error", errorMessage(err) || "Unable to clear contract cache");
     } finally {
       setButtonBusy(button, false);
     }
@@ -3392,17 +3431,12 @@ function bindEvents() {
     const button = $("btn-save-rpc");
     setButtonBusy(button, true);
     try {
-      const previousRpc = state.rpcConfig;
       state.rpcConfig = await adicityRpc.setRpcConfig({
         mainnet: $("rpc-mainnet").value,
         testnet: $("rpc-testnet").value,
       });
       $("rpc-mainnet").value = state.rpcConfig.mainnet;
       $("rpc-testnet").value = state.rpcConfig.testnet;
-      if (state.rpcConfig.mainnet !== previousRpc.mainnet || state.rpcConfig.testnet !== previousRpc.testnet) {
-        await adicityClarityCache.clearClarityCache().catch(() => undefined);
-        await updateSimulationCacheStats();
-      }
       showToast("RPC saved");
       if (activeAccount()) void fetchBalances();
     } catch (err) {
@@ -3543,6 +3577,7 @@ async function init() {
     showView("view-dashboard");
     scheduleSessionExpiry(expiresAt);
     void fetchBalances();
+    scheduleImportedAddressCollection();
   } else {
     scheduleSessionExpiry(undefined);
     showView("view-unlock");
@@ -3601,6 +3636,12 @@ extensionStorage?.onChanged?.addListener((/** @type {Record<string, any>} */ cha
   }
   scheduleSessionExpiry(undefined);
   void expireUiSession();
+});
+
+extensionStorage?.onChanged?.addListener((/** @type {Record<string, any>} */ changes, /** @type {string} */ areaName) => {
+  if (areaName !== "local" || !(adicityAddressBook.ADDRESS_BOOK_KEY in changes)) return;
+  state.addressBook = adicityAddressBook.sanitizeAddressBook(changes[adicityAddressBook.ADDRESS_BOOK_KEY]?.newValue);
+  if ($("view-address-book").classList.contains("active")) renderAddressBookView();
 });
 
 let lastSessionTouch = 0;

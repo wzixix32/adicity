@@ -1,5 +1,8 @@
 import type { Network } from "./wallet";
 
+// Persistent cache of contract code and related Clarity VFS files used by
+// local simulation. It does not store simulation results.
+// The database name is retained for compatibility with existing cached data.
 export const CLARITY_CACHE_DB = "adicity.simulation";
 export const CLARITY_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 
