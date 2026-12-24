@@ -3284,19 +3284,20 @@ function bindEvents() {
       left.append(img, meta);
       const disconnect = document.createElement("button");
       disconnect.type = "button";
-      disconnect.className = "btn btn-secondary btn-sm";
-      disconnect.textContent = "Disconnect";
-      disconnect.addEventListener("click", async () => {
-        setButtonBusy(disconnect, true);
-        try {
-          await adicitySitePermissions.removeConnectedSitePermission(site.origin, site.address, site.network);
-          showToast("Site disconnected");
-          await renderConnectedSites();
-        } catch (err) {
-          showError("connected-sites-error", errorMessage(err) || "Unable to disconnect site");
-        } finally {
-          setButtonBusy(disconnect, false);
-        }
+      disconnect.className = "item-delete";
+      disconnect.title = "Disconnect";
+      disconnect.setAttribute("aria-label", disconnect.title);
+      disconnect.textContent = "×";
+      disconnect.addEventListener("click", () => {
+        requireInlineConfirm(disconnect, "Confirm", async () => {
+          try {
+            await adicitySitePermissions.removeConnectedSitePermission(site.origin, site.address, site.network);
+            showToast("Site disconnected");
+            await renderConnectedSites();
+          } catch (err) {
+            showError("connected-sites-error", errorMessage(err) || "Unable to disconnect site");
+          }
+        });
       });
       row.append(left, disconnect);
       list.append(row);
