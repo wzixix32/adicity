@@ -118,18 +118,25 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     }
   }
 
+  // Keep account details out of the locked view; loadRequest() renders them
+  // only after the vault has been unlocked.
   function showLocked() {
     const request = currentRequest;
-    if (!request || !CONNECT_METHODS.has(request.method)) return;
+    if (!request) return;
     view = "locked";
     viewGeneration += 1;
+    const isConnectRequest = CONNECT_METHODS.has(request.method);
     app.innerHTML = `
-      <h1>Connect site</h1>
+      <h1>${isConnectRequest ? "Connect site" : "Approve request"}</h1>
       <div class="card stack">
-        ${renderConnectDetails(request, currentAccounts, currentWalletName)}
+        <div class="preview-fields">
+          <div class="preview-label">Site</div>
+          <div class="preview-main"><div class="mono">${esc(request.origin)}</div></div>
+        </div>
+        <p class="muted">Wallet is locked</p>
         <form id="approval-unlock-form">
           <label>Password
-            <input id="approval-password" type="password" autocomplete="current-password">
+            <input id="approval-password" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore>
           </label>
           <div class="actions">
             <button class="btn btn-primary" type="submit">Unlock</button>
@@ -181,7 +188,9 @@ import { displayName, startDomTranslations, tr } from "./i18n";
       if (response?.error) throw new Error(response.error.message || response.error);
     } catch (error) {
       if (generation !== viewGeneration) return;
-      app.innerHTML = `<h1>Unable to load request</h1><p class="error">${esc(errorText(error))}</p>`;
+      view = "error";
+      app.innerHTML = `<h1>${tr("Unable to load request")}</h1><p class="error">${esc(errorText(error))}</p><div class="actions"><button id="close" class="btn btn-danger" type="button">${tr("Close")}</button></div>`;
+      byId<HTMLButtonElement>("close").addEventListener("click", () => window.close());
       return;
     }
     if (generation !== viewGeneration) return;
@@ -190,12 +199,9 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     const isConnectRequest = CONNECT_METHODS.has(request.method);
     currentAccounts = request.account ? [request.account] : [];
     currentWalletName = typeof request.walletName === "string" ? request.walletName : "";
-    if (isConnectRequest) {
-      if (generation !== viewGeneration) return;
-      if (!(await isUnlocked())) {
-        if (generation === viewGeneration) showLocked();
-        return;
-      }
+    if (!(await isUnlocked()) || !request.account) {
+      if (generation === viewGeneration) showLocked();
+      return;
     }
     if (generation !== viewGeneration) return;
     view = "request";
@@ -237,7 +243,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
           </div>
           ${priorityField}
           <label>Password
-            <input id="approval-password" type="password" autocomplete="current-password">
+            <input id="approval-password" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore>
           </label>
           <details class="raw-request"><summary>Raw request</summary><pre>${esc(JSON.stringify(request.params ?? null, null, 2))}</pre></details>
           <div class="actions"><button id="approve" class="btn btn-primary" type="button">Approve</button><button id="reject" class="btn btn-danger" type="button">Reject</button></div>
@@ -359,7 +365,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
 
     approveButton.addEventListener("click", async () => {
       errorEl.textContent = "";
-      if (isConnectRequest && !(await isUnlocked())) {
+      if (!(await isUnlocked())) {
         showLocked();
         return;
       }
@@ -409,7 +415,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     if (!(SESSION_EXPIRES_KEY in changes)) return;
     if (view === "locked" && await isUnlocked()) {
       await loadRequest();
-    } else if (view === "request" && !(await isUnlocked()) && currentRequest && CONNECT_METHODS.has(currentRequest.method)) {
+    } else if (view === "request" && !(await isUnlocked()) && currentRequest) {
       showLocked();
     }
   });

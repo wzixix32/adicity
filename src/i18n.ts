@@ -370,6 +370,7 @@ const ZH: Record<string, string> = {
   "Reject": "拒絕",
   "Connect": "連接",
   "Unlock": "解鎖",
+  "Close": "關閉",
   "Raw request": "原始請求",
   "Unable to load request": "無法加載請求",
   "Approval request not found or expired": "批准請求不存在或已過期",

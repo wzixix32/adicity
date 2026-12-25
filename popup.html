@@ -37,7 +37,7 @@
 
         <form id="unlock-form" class="unlock-form">
           <div class="input-wrap">
-            <input id="unlock-password" type="password" class="input" placeholder="Enter password" aria-label="Enter password" autocomplete="current-password" />
+            <input id="unlock-password" type="text" class="input secret-input" placeholder="Enter password" aria-label="Enter password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
             <button type="button" id="btn-toggle-unlock-pw" class="eye-btn" aria-label="Toggle password visibility">Show</button>
           </div>
           <div id="unlock-error" class="error-banner hidden" role="alert"></div>
@@ -60,7 +60,14 @@
 
         <div class="top-actions">
           <button id="btn-toggle-network" class="net-badge" title="Switch network">Mainnet</button>
-          <button id="btn-open-settings" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></button>
+          <button id="btn-open-settings" class="icon-btn" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 5h7M16 5h3M5 11.5h2M11 11.5h8M5 18h9M18 18h1"/>
+              <circle cx="14" cy="5" r="2"/>
+              <circle cx="9" cy="11.5" r="2"/>
+              <circle cx="16" cy="18" r="2"/>
+            </svg>
+          </button>
           <button id="btn-lock-wallet" class="icon-btn" aria-label="Lock Wallet" title="Lock Wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
         </div>
       </header>
@@ -509,7 +516,7 @@
         </div>
         <div class="field-group hidden" id="add-private-group">
           <label class="field-label" for="add-wallet-private-key">Private key</label>
-          <input id="add-wallet-private-key" class="input mono" type="password" autocomplete="off" spellcheck="false" />
+          <input id="add-wallet-private-key" class="input mono secret-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
         </div>
         <div class="field-group">
           <label class="field-label" id="add-wallet-name-label" for="add-wallet-name">Wallet name</label>
@@ -522,11 +529,11 @@
         <div id="add-password-group" class="hidden">
           <div class="field-group">
             <label class="field-label" for="add-password">Password (min. 8 characters)</label>
-            <input id="add-password" type="password" class="input" autocomplete="new-password" />
+            <input id="add-password" type="text" class="input secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
           </div>
           <div class="field-group">
             <label class="field-label" for="add-password-confirm">Confirm password</label>
-            <input id="add-password-confirm" type="password" class="input" autocomplete="new-password" />
+            <input id="add-password-confirm" type="text" class="input secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
           </div>
         </div>
         <div id="add-wallet-error" class="error-banner hidden" role="alert"></div>
@@ -726,15 +733,15 @@
 
           <div class="settings-card">
             <div class="settings-title compact">Change password</div>
-            <input id="chg-old-pw" type="password" class="input compact-gap" placeholder="Current password" aria-label="Current password" />
-            <input id="chg-new-pw" type="password" class="input compact-gap" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" />
+            <input id="chg-old-pw" type="text" class="input compact-gap secret-input" placeholder="Current password" aria-label="Current password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+            <input id="chg-new-pw" type="text" class="input compact-gap secret-input" placeholder="New password (min. 8 chars)" aria-label="New password (min. 8 chars)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
             <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
           </div>
 
           <div class="settings-card" id="mnemonic-reveal-card">
             <div class="settings-title compact">Reveal wallet recovery phrase</div>
             <div class="input-wrap">
-              <input id="reveal-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+              <input id="reveal-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
               <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
             </div>
             <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
@@ -747,7 +754,7 @@
           <div class="settings-card hidden" id="private-reveal-card">
             <div class="settings-title compact">Reveal account private key</div>
             <div class="input-wrap">
-              <input id="reveal-private-pw" type="password" class="input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" />
+              <input id="reveal-private-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
               <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
             </div>
             <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
@@ -852,7 +859,7 @@
   <dialog id="vault-password-dialog" class="vault-password-dialog">
     <form method="dialog">
       <h2>Password</h2>
-      <input id="vault-password-input" class="input" type="password" autocomplete="current-password" aria-label="Password" required />
+      <input id="vault-password-input" class="input secret-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore aria-label="Password" required />
       <div class="dialog-actions">
         <button id="vault-password-cancel" class="btn btn-secondary" type="button">Cancel</button>
         <button class="btn btn-primary" value="confirm" type="submit">Confirm</button>

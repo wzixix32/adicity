@@ -201,3 +201,52 @@ test("clickable text uses the theme-swapped highlight accent", () => {
     assert.match(rule[1], /color:\s*var\(--highlight\)/, `${selector} should use the highlight token`);
   }
 });
+
+test("password and private-key inputs use masked text fields instead of native password inputs", () => {
+  const approvalCss = readFileSync(new URL("../approval.css", import.meta.url), "utf8");
+  const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
+  const approvalSource = readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8");
+  const popupJs = readFileSync(new URL("../popup.js", import.meta.url), "utf8");
+
+  for (const [name, source] of [["popup.html", popupHtml], ["src/approval.ts", approvalSource]]) {
+    assert.doesNotMatch(source, /type=["']password["']/, `${name} still has a native password input`);
+    assert.doesNotMatch(
+      source,
+      /autocomplete=["'](?:current|new)-password["']/,
+      `${name} still opts into password-manager handling`
+    );
+  }
+  assert.doesNotMatch(popupJs, /\.type\s*=\s*["']password["']/, "popup.js must not switch inputs into native password mode");
+
+  const popupSecretIds = [
+    "unlock-password",
+    "add-wallet-private-key",
+    "add-password",
+    "add-password-confirm",
+    "chg-old-pw",
+    "chg-new-pw",
+    "reveal-pw",
+    "reveal-private-pw",
+    "vault-password-input",
+  ];
+  for (const id of popupSecretIds) {
+    const tag = popupHtml.match(new RegExp(`<input[^>]*\\bid="${id}"[^>]*>`));
+    assert.ok(tag, `missing input #${id}`);
+    assert.match(tag[0], /\btype="text"/, `#${id} should use type=text`);
+    assert.match(tag[0], /\bclass="[^"]*\bsecret-input\b/, `#${id} should use the masked input style`);
+    assert.match(tag[0], /\bautocomplete="off"/, `#${id} should opt out of autofill`);
+  }
+
+  const approvalFields = [...approvalSource.matchAll(/<input[^>]*\bid="approval-password"[^>]*>/g)];
+  assert.equal(approvalFields.length, 2, "both approval views should render a password field");
+  for (const match of approvalFields) {
+    assert.match(match[0], /\btype="text"/, "approval password should use type=text");
+    assert.match(match[0], /\bclass="[^"]*\bsecret-input\b/, "approval password should use the masked input style");
+    assert.match(match[0], /\bautocomplete="off"/, "approval password should opt out of autofill");
+  }
+
+  for (const source of [css, approvalCss]) {
+    assert.match(source, /\.secret-input\s*\{[^}]*-webkit-text-security:\s*disc/, "missing text-security masking rule");
+  }
+  assert.match(css, /\.secret-input\.is-revealed\s*\{[^}]*-webkit-text-security:\s*none/);
+});

@@ -20,7 +20,7 @@ import {
   parseUintClarityValue,
 } from "./tx";
 import { hashMessage } from "@stacks/encryption";
-import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, verifyVaultPassword, type PublicAccount, type SigningCredentials } from "./wallet";
+import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, hasVault, verifyVaultPassword, type PublicAccount, type SigningCredentials } from "./wallet";
 import { getStacksNetwork } from "./rpc";
 import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
 import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
@@ -62,13 +62,17 @@ type ApprovalContext = {
   account: PublicAccount;
   walletName: string;
 };
+type ApprovalResult = {
+  overrides: ApprovalOverrides;
+  context: ApprovalContext;
+};
 type PendingApproval = {
   method: string;
   params: any;
   origin: string;
   context?: ApprovalContext;
   windowId?: number;
-  resolve: (overrides: ApprovalOverrides) => void;
+  resolve: (result: ApprovalResult) => void;
   reject: (error: Error) => void;
 };
 
@@ -107,11 +111,24 @@ function senderOrigin(sender: any): string {
   }
 }
 
-async function activeApprovalContext(): Promise<ApprovalContext> {
+async function approvalContextOrUndefined(): Promise<ApprovalContext | undefined> {
   const account = await getActiveAccount();
-  if (!account) throw new Error("No active account");
+  if (!account) return undefined;
   const summary = await getActiveWalletSummary();
   return { account, walletName: summary?.name || "" };
+}
+
+// A locked vault does not expose account metadata, so an approval window can
+// start without context and attach the active account after the user unlocks.
+async function hydrateApprovalContext(pending: PendingApproval): Promise<ApprovalContext | undefined> {
+  if (pending.context) return pending.context;
+  const context = await approvalContextOrUndefined();
+  if (!context) return undefined;
+  if (APPROVAL_METHODS.has(pending.method) && !(await hasConnectedSitePermission(pending.origin, context.account))) {
+    throw new Error("Site is not connected to the active account");
+  }
+  pending.context = context;
+  return context;
 }
 
 async function assertActiveApprovalContext(context: ApprovalContext): Promise<void> {
@@ -439,7 +456,7 @@ async function sponsorTx(params: any, context: ApprovalContext) {
   });
 }
 
-function requestApproval(method: string, params: any, origin: string, context: ApprovalContext): Promise<ApprovalOverrides> {
+function requestApproval(method: string, params: any, origin: string, context?: ApprovalContext): Promise<ApprovalResult> {
   try {
     assertApprovalRequestAllowed(origin);
   } catch (error) {
@@ -478,12 +495,15 @@ async function handleProvider(method: string, params: any, origin = "") {
   if (method === "supportedMethods") return [...SUPPORTED_METHODS];
   if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) throw new Error(`Unsupported method: ${method}`);
 
-  const context = await activeApprovalContext();
+  let context = await approvalContextOrUndefined();
+  if (!context && !(await hasVault())) throw new Error("No active account");
   if (APPROVAL_METHODS.has(method)) {
-    if (!(await hasConnectedSitePermission(origin, context.account))) {
+    if (context && !(await hasConnectedSitePermission(origin, context.account))) {
       throw new Error("Site is not connected to the active account");
     }
-    const overrides = await requestApproval(method, params, origin, context);
+    const approval = await requestApproval(method, params, origin, context);
+    context = approval.context;
+    const overrides = approval.overrides;
     params = { ...params, ...overrides };
     if (overrides.feePriority && !overrides.fee) delete params.fee;
     if (!(await hasConnectedSitePermission(origin, context.account))) {
@@ -491,11 +511,13 @@ async function handleProvider(method: string, params: any, origin = "") {
     }
   }
   if (CONNECT_METHODS.has(method)) {
-    if (!(await hasConnectedSitePermission(origin, context.account))) {
-      await requestApproval(method, params, origin, context);
+    if (!context || !(await hasConnectedSitePermission(origin, context.account))) {
+      const approval = await requestApproval(method, params, origin, context);
+      context = approval.context;
       await addConnectedSitePermission(origin, context.account);
     }
   }
+  if (!context) throw new Error("No active account");
   switch (method) {
     case "stx_getAddresses":
     case "getAddresses": {
@@ -550,6 +572,13 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message?.type === "GET_APPROVAL") {
         const pending = pendingApprovals.get(message.id);
         if (!pending) throw new Error("Approval request not found or expired");
+        try {
+          await hydrateApprovalContext(pending);
+        } catch (error) {
+          const rejection = error instanceof Error ? error : new Error(String(error));
+          rejectApproval(message.id, rejection);
+          throw rejection;
+        }
         sendResponse({
           request: {
             method: pending.method,
@@ -578,9 +607,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message?.type === "APPROVE") {
         const pending = pendingApprovals.get(message.id);
         if (!pending) throw new Error("Approval request not found or expired");
-        if (!pending.context) throw new Error("Approval account context is missing");
+        const context = pending.context;
+        if (!context) throw new Error("Approval account context is missing");
         try {
-          await assertActiveApprovalContext(pending.context);
+          await assertActiveApprovalContext(context);
         } catch (error) {
           rejectApproval(message.id, error instanceof Error ? error : new Error(String(error)), true);
           throw error;
@@ -596,7 +626,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
           overrides.password = password;
         }
         pendingApprovals.delete(message.id);
-        pending.resolve(overrides);
+        pending.resolve({ overrides, context });
         sendResponse({ ok: true });
         return;
       }

@@ -540,6 +540,7 @@ button[aria-busy="true"]::before {
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   margin: 6px 0 0;
 }
 
@@ -699,6 +700,8 @@ textarea:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* Keep the balance to at most 55% of the row so the token name retains its
+   space; the balance switches to scientific notation instead of wrapping. */
 .token-amt {
   font-size: var(--font-size-control);
   font-weight: 600;
@@ -707,9 +710,7 @@ textarea:focus-visible {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 55%;
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .token-amt.unavailable { color: var(--muted); }
@@ -763,6 +764,16 @@ textarea:focus-visible {
   font-size: var(--font-size-control);
   padding: 10px 12px;
   outline: none;
+}
+
+/* Password and private-key fields use masked text inputs rather than
+   type=password so browser password managers do not identify them as logins. */
+.secret-input {
+  -webkit-text-security: disc;
+}
+
+.secret-input.is-revealed {
+  -webkit-text-security: none;
 }
 
 .input:focus,

@@ -1,5 +1,6 @@
 import * as adicityWallet from "./wallet-api.js";
 import * as adicityMetadata from "./metadata-api.js";
+import * as adicityBalanceFormat from "./balance-format-api.js";
 import * as adicitySend from "./send-api.js";
 import * as adicityNft from "./nft-api.js";
 import * as adicityRpc from "./rpc-api.js";
@@ -324,6 +325,88 @@ function formatAmount(raw, decimals = 6) {
   }
 }
 
+// Balances whose first significant digit is at or below 10^-6 use scientific
+// notation even when the ordinary decimal form fits.
+const DASHBOARD_SCIENTIFIC_EXPONENT = -6;
+
+/** @type {WeakMap<HTMLElement, { raw: string, decimals: number }>} */
+const dashboardBalanceData = new WeakMap();
+/** @type {Set<HTMLElement>} */
+const observedDashboardBalances = new Set();
+const dashboardBalanceObserver = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.target instanceof HTMLElement) updateDashboardBalance(entry.target);
+  }
+});
+
+/** @param {HTMLElement} element */
+function dashboardBalanceOverflows(element) {
+  return element.scrollWidth > element.clientWidth;
+}
+
+/** @param {HTMLElement} element */
+function updateDashboardBalance(element) {
+  const data = dashboardBalanceData.get(element);
+  if (!data || !element.isConnected || element.clientWidth === 0) return;
+  const normal = formatAmount(data.raw, data.decimals);
+  element.textContent = normal;
+  let exponent = null;
+  try {
+    exponent = adicityBalanceFormat.scientificExponent(data.raw, data.decimals);
+  } catch {
+    exponent = null;
+  }
+  const lowSignificantDigit = exponent !== null && exponent <= DASHBOARD_SCIENTIFIC_EXPONENT;
+  if (!lowSignificantDigit && !dashboardBalanceOverflows(element)) return;
+  let precision = 1;
+  try {
+    precision = Math.max(1, adicityBalanceFormat.maximumSignificantDigits(data.raw));
+  } catch {
+    precision = 1;
+  }
+  // Use as many significant digits as fit; only the raw maximum is exact.
+  for (let significantDigits = precision; significantDigits >= 1; significantDigits -= 1) {
+    let formatted;
+    try {
+      formatted = adicityBalanceFormat.formatScientificAmount(
+        data.raw,
+        data.decimals,
+        significantDigits,
+        significantDigits < precision
+      );
+    } catch {
+      break;
+    }
+    element.textContent = formatted;
+    if (!dashboardBalanceOverflows(element)) return;
+  }
+}
+
+/** @param {HTMLElement} element @param {string} raw @param {number} decimals */
+function trackDashboardBalance(element, raw, decimals) {
+  dashboardBalanceData.set(element, { raw, decimals });
+  if (!observedDashboardBalances.has(element)) {
+    observedDashboardBalances.add(element);
+    dashboardBalanceObserver.observe(element);
+  }
+  updateDashboardBalance(element);
+}
+
+/** @param {HTMLElement} element */
+function untrackDashboardBalance(element) {
+  dashboardBalanceData.delete(element);
+  if (observedDashboardBalances.delete(element)) dashboardBalanceObserver.unobserve(element);
+}
+
+function pruneDashboardBalances() {
+  for (const element of [...observedDashboardBalances]) {
+    if (element.isConnected) continue;
+    observedDashboardBalances.delete(element);
+    dashboardBalanceData.delete(element);
+    dashboardBalanceObserver.unobserve(element);
+  }
+}
+
 // --- App State ---
 /**
  * @typedef {Object} PopupState
@@ -407,7 +490,7 @@ function clearUnlockPasswordField() {
   const input = $("unlock-password");
   if (!input) return;
   input.value = "";
-  input.type = "password";
+  input.classList.remove("is-revealed");
   const toggle = $("btn-toggle-unlock-pw");
   if (toggle) toggle.textContent = "Show";
 }
@@ -1041,6 +1124,7 @@ function renderDashboard() {
       $("dash-wallet-name").classList.add("hidden");
       $("btn-open-accounts").title = displayName(wallet.name);
     }
+    pruneDashboardBalances();
     return;
   }
 
@@ -1057,17 +1141,17 @@ function renderDashboard() {
 
   const balanceEl = $("dash-stx-balance");
   if (state.stxStatus === "ready") {
-    balanceEl.textContent = formatAmount(state.stxMicroBalance, 6);
-  } else if (state.stxStatus === "error") {
-    balanceEl.textContent = "Unavailable";
+    trackDashboardBalance(balanceEl, state.stxMicroBalance, 6);
   } else {
-    balanceEl.textContent = "Loading…";
+    untrackDashboardBalance(balanceEl);
+    balanceEl.textContent = state.stxStatus === "error" ? "Unavailable" : "Loading…";
   }
   balanceEl.classList.toggle("unavailable", state.stxStatus !== "ready");
 
   renderTokenList();
   renderNftCollections();
   renderActivity();
+  pruneDashboardBalances();
 }
 
 function renderTokenList() {
@@ -1117,11 +1201,13 @@ function renderTokenList() {
     left.append(img, meta);
     const amt = document.createElement("div");
     amt.className = "token-amt";
-    amt.textContent = tok.balanceUnavailable ? "Unavailable" : formatAmount(tok.balance, tok.decimals);
-    amt.classList.toggle("unavailable", Boolean(tok.balanceUnavailable));
+    const balanceAvailable = !tok.balanceUnavailable;
+    amt.textContent = balanceAvailable ? formatAmount(tok.balance, tok.decimals) : "Unavailable";
+    amt.classList.toggle("unavailable", !balanceAvailable);
     row.addEventListener("click", () => openTokenDetail(tok.key));
     row.append(left, amt);
     list.appendChild(row);
+    if (balanceAvailable) trackDashboardBalance(amt, tok.balance, tok.decimals);
   }
 }
 
@@ -2468,9 +2554,11 @@ function bindSelectIndicators() {
 function bindEvents() {
   bindSelectIndicators();
   $("btn-toggle-unlock-pw").addEventListener("click", () => {
+    // Toggle masking only; the field must remain a text input so browser
+    // password managers do not identify it as a login password.
     const inp = $("unlock-password");
-    const show = inp.type === "password";
-    inp.type = show ? "text" : "password";
+    const show = !inp.classList.contains("is-revealed");
+    inp.classList.toggle("is-revealed", show);
     $("btn-toggle-unlock-pw").textContent = show ? "Hide" : "Show";
   });
 

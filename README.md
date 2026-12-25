@@ -4,16 +4,16 @@ Adicity is a browser wallet extension for Stacks, available for Chromium and Fir
 
 ## Vault compatibility
 
-Version 1.2.0 uses vault format v2 and is not compatible with v1 vaults created by v1.1.x or earlier. This release has no automatic migration or v1 reader. Convert any existing v1 vault with the one-time v1-to-v2 migration build before upgrading. Do not create or import a new vault while an unconverted v1 vault is still present, since that replaces the stored vault data.
+The vault format is v2 and is not compatible with v1 vaults created by v1.1.x or earlier. There is no automatic migration or v1 reader. Existing v1 vaults can be converted with the v1-to-v2 migration build before upgrading. Creating or importing a new vault while an unconverted v1 vault remains would replace the stored vault data.
 
 ## Features
 
 - Multiple mnemonic wallets with independently manageable derived accounts, imported private-key accounts (hex or WIF), and an address book that also collects outgoing recipients and imported private-key account addresses.
 - Mainnet and testnet support with separate custom Stacks API endpoints. Selecting an account or wallet on another network asks for confirmation.
-- Balances, transfers, and activity for STX, SIP-010 tokens, and SIP-009 collectibles.
+- Balances, transfers, and activity for STX, SIP-010 tokens, and SIP-009 collectibles. Dashboard balances use scientific notation when the ordinary decimal form would not fit or the first significant digit is at 10^-6 or below; token detail views retain decimal formatting.
 - Locally encrypted wallet data and metadata. The password is used for signing and key-management actions; one password unlocks all wallets and imported private-key accounts. The session expires according to the auto-lock setting. Password verification is rate-limited for 30 seconds after five failures.
 - DApp provider exposed as `window.AdicityProvider` and, when available, `window.StacksProvider`. Connections and signing requests prompt for user approval; permissions are scoped to the site, account, and network and can be reviewed and removed.
-- Approval windows show request details. Transaction previews include contract calls and arguments, post-conditions, fees, and balance impact where available. Direct sends of STX, SIP-010 tokens, and SIP-009 collectibles are reviewed before signing.
+- Approval windows show request details; when the wallet is locked, they prompt for the unlock password before displaying account or request details. Transaction previews include contract calls and arguments, post-conditions, fees, and balance impact where available. Direct sends of STX, SIP-010 tokens, and SIP-009 collectibles are reviewed before signing.
 - Local Clarity simulation for supported contract calls, showing return values, events, and execution cost. Simulation results are advisory; contract deployments and native STX transfers are not locally simulated.
 - SIP-018 structured-data signing from Settings, with the active-network chain ID and optional additional domain fields.
 - Sponsored transactions with an origin-signed transaction handoff and sponsor signing through the provider API.
@@ -80,6 +80,7 @@ npm run release
 - The manifests request the `storage` and `alarms` permissions, and host access to HTTPS origins, `localhost`, and `127.0.0.1` for provider injection, RPC requests, and metadata and image requests.
 - The DApp provider is injected into HTTPS pages and local loopback pages. It is not injected into other HTTP pages or `file://` pages.
 - The encrypted vault stores all wallets, imported private-key accounts, and their metadata, including addresses, public keys, derivation paths, and names. It is unlocked by one password. It uses PBKDF2-SHA256 key derivation and AES-256-GCM; wallet and private-account secrets are bound to their identifiers with additional authenticated data. The unlock expiry and a session metadata key are kept in session storage while unlocked.
+- Password and private-key fields use masked text inputs rather than native browser password fields; the extension does not use browser credential storage for them.
 - Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, the address book, site permissions, and pending nonce reservations.
 - Metadata and image caches can be cleared from Settings; changing gateways also clears them. Images supplied as data URIs are stored with their metadata instead of being duplicated.
 - Token and collectible metadata and images are requested through the background script using the HTTPS URLs declared by token and collectible data, or the built-in or configured IPFS/Arweave gateways for IPFS/Arweave URIs. Remote requests use HTTPS and reject URLs containing credentials. Failed IPFS reads are retried through the built-in fallback gateway `gateway.pinata.cloud`. Redirects are not followed, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.

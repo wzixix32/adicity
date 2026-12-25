@@ -6,6 +6,7 @@ const source = readFileSync(new URL("../popup.js", import.meta.url), "utf8");
 const groups = [
   ["Wallet", "wallet-api.js"],
   ["Metadata", "metadata-api.js"],
+  ["BalanceFormat", "balance-format-api.js"],
   ["Send", "send-api.js"],
   ["Nft", "nft-api.js"],
   ["Rpc", "rpc-api.js"],
