@@ -58,21 +58,27 @@ export interface TokenMetadata extends AssetMetadataBase {
   };
 }
 
-export interface TokenInfo {
+export interface TokenMetadataInfo {
   contract: string;
   name: string;
+  nameUnavailable: boolean;
   symbol: string;
-  decimals: number;
+  symbolUnavailable: boolean;
+  decimals: number | null;
   supply: string;
   formattedSupply: string;
-  balance: string;
-  formattedBalance: string;
-  balanceUnavailable: boolean;
   tokenUri: string | null;
+  tokenUriUnavailable: boolean;
   image: string | null;
   metadata: TokenMetadata | null;
   validMetadata: boolean;
   issues: string[];
+}
+
+export interface TokenBalanceInfo {
+  balance: string;
+  balanceUnavailable: boolean;
+  balanceIssue: string | null;
 }
 
 export interface StxBalance {
@@ -91,11 +97,14 @@ interface CachedMetadata {
 interface CachedTokenInfo {
   contract: string;
   name: string;
+  nameUnavailable?: boolean;
   symbol: string;
-  decimals: number;
+  symbolUnavailable?: boolean;
+  decimals: number | null;
   supply: string;
   formattedSupply: string;
   tokenUri: string | null;
+  tokenUriUnavailable?: boolean;
   image: string | null;
   metadata: TokenMetadata | null;
   validMetadata: boolean;
@@ -492,16 +501,19 @@ export async function deleteTokenCaches(contract: string, network: Network): Pro
   await removeCachedValues([metadataCacheKey(normalized, network), tokenInfoCacheKey(normalized, network)]);
 }
 
-async function writeTokenInfoCache(info: TokenInfo, network: Network): Promise<void> {
+async function writeTokenInfoCache(info: TokenMetadataInfo, network: Network): Promise<void> {
   try {
     await writeCachedValue(tokenInfoCacheKey(info.contract, network), {
       contract: info.contract,
       name: info.name,
+      nameUnavailable: info.nameUnavailable,
       symbol: info.symbol,
+      symbolUnavailable: info.symbolUnavailable,
       decimals: info.decimals,
       supply: info.supply,
       formattedSupply: info.formattedSupply,
       tokenUri: info.tokenUri,
+      tokenUriUnavailable: info.tokenUriUnavailable,
       image: info.image,
       metadata: info.metadata,
       validMetadata: info.validMetadata,
@@ -518,6 +530,27 @@ function tokenMetadataSymbol(metadata: TokenMetadata | null): string | null {
   if (topLevel) return topLevel;
   const property = metadata?.properties && typeof metadata.properties.symbol === "string" ? metadata.properties.symbol.trim() : "";
   return property || null;
+}
+
+function metadataOnlyIssues(issues: string[]): string[] {
+  return issues.filter((issue) => !issue.startsWith("get-balance:") && issue !== "invalid owner address");
+}
+
+function validTokenMetadata(
+  metadata: TokenMetadata | null,
+  tokenUri: string | null,
+  image: string | null,
+  issues: string[]
+): boolean {
+  return Boolean(
+    metadata &&
+      metadata.sip === 16 &&
+      typeof metadata.name === "string" &&
+      metadata.name.trim() &&
+      tokenUri &&
+      image &&
+      !issues.some((issue) => issue.startsWith("get-"))
+  );
 }
 
 function tokenMetadataResult(value: unknown): LoadedTokenMetadata {
@@ -702,54 +735,39 @@ export async function getStxBalance(address: string, network: Network): Promise<
   };
 }
 
-export async function getTokenInfo(
+export async function getTokenMetadata(
   contract: string,
-  owner: string,
   network: Network,
-  options: { refresh?: boolean; requireBalance?: boolean } = {}
-): Promise<TokenInfo> {
+  options: { refresh?: boolean } = {}
+): Promise<TokenMetadataInfo> {
   await refreshGatewayCache();
   const issues: string[] = [];
-  const validOwner = isValidPrincipal(owner, network);
-  if (!validOwner) issues.push("invalid owner address");
 
   const cached = options.refresh ? null : await readTokenInfoCache(contract, network);
   if (cached) {
-    let balance: unknown;
-    let balanceIssue: string | null = null;
-    if (validOwner) {
-      try {
-        const sender = owner.trim();
-        balance = unwrapClarity(
-          await readContract(contract, "get-balance", [Cl.principal(sender)], sender, network)
-        );
-      } catch (error) {
-        balanceIssue = `get-balance: ${error instanceof Error ? error.message : String(error)}`;
-      }
-    } else {
-      balance = "0";
-    }
-    const balanceUnavailable = validOwner && balance === undefined;
-    if (options.requireBalance && balanceUnavailable) {
-      throw new Error(balanceIssue || "Unable to read token balance");
-    }
-    const rawBalance = String(balance ?? "0");
-    const cachedIssues = [...cached.issues];
-    if (!validOwner && !cachedIssues.includes("invalid owner address")) cachedIssues.push("invalid owner address");
-    if (balanceIssue) cachedIssues.push(balanceIssue);
+    const cachedIssues = metadataOnlyIssues(cached.issues || []);
+    const nameUnavailable = cached.nameUnavailable ?? (
+      cached.name === "Unknown" && cachedIssues.some((issue) => issue.startsWith("get-name:"))
+    );
+    const symbolUnavailable = cached.symbolUnavailable ?? (
+      cached.symbol === "?" && cachedIssues.some((issue) => issue.startsWith("get-symbol:"))
+    );
+    const tokenUriUnavailable = cached.tokenUriUnavailable ??
+      cachedIssues.some((issue) => issue.startsWith("get-token-uri:"));
     return {
       ...cached,
       contract: contract.trim(),
-      balance: rawBalance,
-      formattedBalance: formatTokenAmount(rawBalance, cached.decimals, { groupSeparator: true }),
-      balanceUnavailable,
+      nameUnavailable,
+      symbolUnavailable,
+      tokenUriUnavailable,
+      validMetadata: validTokenMetadata(cached.metadata, cached.tokenUri, cached.image, cachedIssues),
       issues: cachedIssues,
     };
   }
 
+  const sender = parseContract(contract, network).address;
   const readOr = async (fn: string, args: ClarityValue[] = []) => {
     try {
-      const sender = validOwner ? owner.trim() : parseContract(contract, network).address;
       return unwrapClarity(await readContract(contract, fn, args, sender, network));
     } catch (error) {
       issues.push(`${fn}: ${error instanceof Error ? error.message : String(error)}`);
@@ -757,18 +775,13 @@ export async function getTokenInfo(
     }
   };
 
-  const [name, symbol, decimals, supply, uri, balance] = await Promise.all([
+  const [name, symbol, decimals, supply, uri] = await Promise.all([
     readOr("get-name"),
     readOr("get-symbol"),
     readOr("get-decimals"),
     readOr("get-total-supply"),
     readOr("get-token-uri"),
-    validOwner ? readOr("get-balance", [Cl.principal(owner.trim())]) : Promise.resolve("0"),
   ]);
-
-  if (options.requireBalance && validOwner && balance === undefined) {
-    throw new Error(issues.find((issue) => issue.startsWith("get-balance:")) || "Unable to read token balance");
-  }
 
   const tokenUri = typeof uri === "string" && uri.trim().length > 0 ? uri.trim() : null;
   let metadata: TokenMetadata | null = null;
@@ -790,33 +803,38 @@ export async function getTokenInfo(
     }
   }
 
-  const parsedDecimals = Number(decimals ?? metadata?.properties?.decimals ?? metadata?.decimals ?? 0);
-  const safeDecimals = Number.isFinite(parsedDecimals) && parsedDecimals >= 0 ? parsedDecimals : 0;
+  let resolvedDecimals: number | null = null;
+  for (const value of [decimals, metadata?.properties?.decimals, metadata?.decimals]) {
+    if (value === undefined || value === null) continue;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      resolvedDecimals = parsed;
+      break;
+    }
+  }
   const rawSupply = String(supply ?? "0");
-  const rawBalance = String(balance ?? "0");
 
-  const result: TokenInfo = {
+  const onChainName = typeof name === "string" && name.trim() ? name.trim() : null;
+  const metadataName = typeof metadata?.name === "string" && metadata.name.trim() ? metadata.name.trim() : null;
+  const resolvedName = onChainName ?? metadataName;
+  const onChainSymbol = typeof symbol === "string" && symbol.trim() ? symbol.trim() : null;
+  const resolvedSymbol = onChainSymbol ?? tokenMetadataSymbol(metadata);
+  const tokenUriUnavailable = issues.some((issue) => issue.startsWith("get-token-uri:"));
+
+  const result: TokenMetadataInfo = {
     contract: contract.trim(),
-    name: String(name ?? metadata?.name ?? "Unknown"),
-    symbol: String(symbol ?? tokenMetadataSymbol(metadata) ?? "?"),
-    decimals: safeDecimals,
+    name: resolvedName ?? "Unknown",
+    nameUnavailable: !resolvedName,
+    symbol: resolvedSymbol ?? "?",
+    symbolUnavailable: !resolvedSymbol,
+    decimals: resolvedDecimals,
     supply: rawSupply,
-    formattedSupply: formatTokenAmount(rawSupply, safeDecimals, { groupSeparator: true }),
-    balance: rawBalance,
-    formattedBalance: formatTokenAmount(rawBalance, safeDecimals, { groupSeparator: true }),
-    balanceUnavailable: validOwner && balance === undefined,
+    formattedSupply: formatTokenAmount(rawSupply, resolvedDecimals ?? 0, { groupSeparator: true }),
     tokenUri,
+    tokenUriUnavailable,
     image,
     metadata,
-    validMetadata: Boolean(
-      metadata &&
-        metadata.sip === 16 &&
-        typeof metadata.name === "string" &&
-        metadata.name.trim() &&
-        tokenUri &&
-        image &&
-        !issues.some((issue) => issue.startsWith("get-"))
-    ),
+    validMetadata: validTokenMetadata(metadata, tokenUri, image, issues),
     issues,
   };
   const coreFailed = ["get-name", "get-symbol", "get-decimals"].some((fn) =>
@@ -826,11 +844,39 @@ export async function getTokenInfo(
   return result;
 }
 
-export async function getTokensInfo(
+export async function getTokenBalance(
+  contract: string,
+  owner: string,
+  network: Network
+): Promise<TokenBalanceInfo> {
+  if (!isValidPrincipal(owner, network)) {
+    return { balance: "0", balanceUnavailable: true, balanceIssue: "invalid owner address" };
+  }
+  try {
+    const sender = owner.trim();
+    const value = unwrapClarity(await readContract(contract, "get-balance", [Cl.principal(sender)], sender, network));
+    return { balance: String(value ?? "0"), balanceUnavailable: value === undefined, balanceIssue: null };
+  } catch (error) {
+    return {
+      balance: "0",
+      balanceUnavailable: true,
+      balanceIssue: `get-balance: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+export async function getTokensMetadata(
+  contracts: string[],
+  network: Network,
+  options: { refresh?: boolean } = {}
+): Promise<TokenMetadataInfo[]> {
+  return Promise.all(contracts.map((contract) => getTokenMetadata(contract, network, options)));
+}
+
+export async function getTokenBalances(
   contracts: string[],
   owner: string,
-  network: Network,
-  options: { refresh?: boolean; requireBalance?: boolean } = {}
-): Promise<TokenInfo[]> {
-  return Promise.all(contracts.map((contract) => getTokenInfo(contract, owner, network, options)));
+  network: Network
+): Promise<TokenBalanceInfo[]> {
+  return Promise.all(contracts.map((contract) => getTokenBalance(contract, owner, network)));
 }

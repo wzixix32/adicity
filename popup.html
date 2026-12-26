@@ -16,7 +16,7 @@
     <section id="view-language" class="view">
       <div class="auth-body">
         <div class="brand-hero">
-          <img src="icons/adicity-mark.svg" alt="Adicity Logo" class="hero-logo" width="60" height="60" />
+          <span class="hero-logo logo-mark" role="img" aria-label="Adicity Logo"></span>
           <h1 class="brand-title">Adicity</h1>
           <h2 class="auth-context">選擇語言 / Choose language</h2>
         </div>
@@ -31,7 +31,7 @@
     <section id="view-unlock" class="view">
       <div class="auth-body">
         <div class="brand-hero">
-          <img src="icons/adicity-mark.svg" alt="Adicity Logo" class="hero-logo" width="60" height="60" />
+          <span class="hero-logo logo-mark" role="img" aria-label="Adicity Logo"></span>
           <h1 class="brand-title">Adicity</h1>
         </div>
 
@@ -229,6 +229,7 @@
       </header>
 
       <div class="view-scroll">
+        <div id="token-scan-list" class="token-list suggestion-list"></div>
         <div class="field-group">
           <label class="field-label" for="token-contract-input">Contract identifier</label>
           <input
@@ -255,7 +256,7 @@
     <section id="view-token-detail" class="view">
       <header class="sub-header">
         <button id="btn-detail-back" class="icon-btn" aria-label="Back">&larr;</button>
-        <h2 class="sub-title">Token metadata</h2>
+        <h2 class="sub-title">Token details</h2>
         <span class="header-spacer"></span>
       </header>
       <div class="view-scroll">
@@ -266,17 +267,33 @@
             <div id="detail-token-symbol" class="detail-token-symbol"></div>
           </div>
         </div>
-        <div class="summary-card">
+        <div class="balance-card">
+          <div class="balance-top">
+            <span class="muted-label">Balance</span>
+          </div>
+          <div id="detail-token-balance" class="detail-token-balance"></div>
+        </div>
+        <div id="detail-token-balance-note" class="receive-note"></div>
+        <div class="section-head">
+          <h3>Identifiers</h3>
+        </div>
+        <div id="detail-token-identifiers" class="summary-card">
           <div class="summary-row"><span class="muted-label">Contract</span><span id="detail-token-contract" class="mono detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Asset</span><span id="detail-token-asset" class="mono detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Decimals</span><span id="detail-token-decimals" class="detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Balance</span><span id="detail-token-balance" class="detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Token URI</span><span id="detail-token-uri" class="mono detail-value"></span></div>
+          <div id="detail-token-asset-row" class="summary-row"><span class="muted-label">Asset</span><span id="detail-token-asset" class="mono detail-value"></span></div>
+        </div>
+        <div class="section-head">
+          <h3>Metadata</h3>
+        </div>
+        <div id="detail-token-metadata" class="summary-card">
+          <div class="summary-row"><span class="muted-label">Name</span><span id="detail-token-meta-name" class="detail-value"></span></div>
+          <div class="summary-row"><span class="muted-label">Symbol</span><span id="detail-token-meta-symbol" class="detail-value"></span></div>
+          <div id="detail-token-decimals-row" class="summary-row"><span class="muted-label">Decimals</span><span id="detail-token-decimals" class="detail-value"></span></div>
+          <div id="detail-token-uri-row" class="summary-row"><span class="muted-label">Token URI</span><span id="detail-token-uri" class="mono detail-value"></span></div>
         </div>
         <div id="detail-token-note" class="receive-note"></div>
       </div>
       <div class="sticky-footer">
-        <button id="btn-token-refresh" class="btn btn-primary btn-full" type="button">Refresh metadata</button>
+        <button id="btn-token-refresh" class="btn btn-primary btn-full" type="button">Refresh</button>
         <button id="btn-token-remove" class="btn btn-full btn-danger" type="button">Remove token</button>
       </div>
     </section>
@@ -289,6 +306,7 @@
         <span class="header-spacer"></span>
       </header>
       <div class="view-scroll">
+        <div id="nft-scan-list" class="token-list suggestion-list"></div>
         <div class="field-group">
           <label class="field-label" for="nft-contract-input">Contract identifier</label>
           <input id="nft-contract-input" class="input mono" type="text" spellcheck="false" autocomplete="off" />
@@ -317,19 +335,31 @@
           <img id="nft-collection-cover" class="nft-collection-cover" alt="" width="64" height="64" />
           <div>
             <div id="nft-collection-name" class="detail-token-name"></div>
-            <div id="nft-collection-contract" class="detail-token-symbol mono"></div>
           </div>
         </div>
-        <div class="summary-card">
-          <div class="summary-row"><span class="muted-label">Asset</span><span id="nft-collection-asset" class="mono detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Owned</span><span id="nft-collection-owned" class="detail-value"></span></div>
+        <div class="balance-card">
+          <div class="balance-top">
+            <span class="muted-label">Owned</span>
+          </div>
+          <div id="nft-collection-owned" class="detail-token-balance"></div>
+        </div>
+        <div class="section-head"><h3>Identifiers</h3></div>
+        <div id="nft-collection-identifiers" class="summary-card">
+          <div class="summary-row"><span class="muted-label">Contract</span><span id="nft-collection-contract" class="mono detail-value"></span></div>
+          <div id="nft-collection-asset-row" class="summary-row"><span class="muted-label">Asset</span><span id="nft-collection-asset" class="mono detail-value"></span></div>
+        </div>
+        <div class="section-head"><h3>Metadata</h3></div>
+        <div id="nft-collection-metadata" class="summary-card">
+          <div class="summary-row"><span class="muted-label">Name</span><span id="nft-collection-meta-name" class="detail-value"></span></div>
+          <div id="nft-collection-description-row" class="summary-row hidden"><span class="muted-label">Description</span><span id="nft-collection-meta-description" class="detail-value nft-description-value"></span></div>
+          <div id="nft-collection-uri-row" class="summary-row hidden"><span class="muted-label">Collection URI</span><span id="nft-collection-meta-uri" class="mono detail-value"></span></div>
         </div>
         <div id="nft-collection-note" class="receive-note"></div>
         <div class="section-head"><h3>Owned collectibles</h3></div>
         <div id="nft-grid" class="nft-grid"></div>
       </div>
       <div class="sticky-footer">
-        <button id="btn-nft-collection-refresh" class="btn btn-secondary btn-full" type="button">Refresh collection</button>
+        <button id="btn-nft-collection-refresh" class="btn btn-primary btn-full" type="button">Refresh</button>
         <button id="btn-nft-collection-remove" class="btn btn-full btn-danger" type="button">Remove collection</button>
       </div>
     </section>
@@ -347,13 +377,23 @@
           <div id="nft-detail-name" class="detail-token-name"></div>
           <div id="nft-detail-collection" class="detail-token-symbol"></div>
         </div>
-        <div id="nft-detail-description" class="nft-description"></div>
-        <div class="summary-card">
+        <div class="balance-card">
+          <div class="balance-top">
+            <span class="muted-label">Owner</span>
+          </div>
+          <div id="nft-detail-owner" class="nft-detail-owner"></div>
+        </div>
+        <div class="section-head"><h3>Identifiers</h3></div>
+        <div id="nft-detail-identifiers" class="summary-card">
           <div class="summary-row"><span class="muted-label">Token ID</span><span id="nft-detail-token-id" class="mono detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Owner</span><span id="nft-detail-owner" class="mono detail-value"></span></div>
           <div class="summary-row"><span class="muted-label">Contract</span><span id="nft-detail-contract" class="mono detail-value"></span></div>
           <div class="summary-row"><span class="muted-label">Asset</span><span id="nft-detail-asset" class="mono detail-value"></span></div>
-          <div class="summary-row"><span class="muted-label">Token URI</span><span id="nft-detail-uri" class="mono detail-value"></span></div>
+        </div>
+        <div class="section-head"><h3>Metadata</h3></div>
+        <div id="nft-detail-metadata" class="summary-card">
+          <div class="summary-row"><span class="muted-label">Name</span><span id="nft-detail-meta-name" class="detail-value"></span></div>
+          <div id="nft-detail-uri-row" class="summary-row"><span class="muted-label">Token URI</span><span id="nft-detail-uri" class="mono detail-value"></span></div>
+          <div id="nft-detail-description-row" class="summary-row hidden"><span class="muted-label">Description</span><span id="nft-detail-description" class="detail-value nft-description-value"></span></div>
           <div id="nft-detail-external-row" class="summary-row hidden"><span class="muted-label">External</span><span id="nft-detail-external" class="detail-value"></span></div>
           <div id="nft-detail-media-row" class="summary-row hidden"><span class="muted-label">Media</span><span id="nft-detail-media" class="detail-value"></span></div>
         </div>
@@ -365,7 +405,7 @@
       </div>
       <div class="sticky-footer">
         <button id="btn-nft-send" class="btn btn-primary btn-full" type="button">Send collectible</button>
-        <button id="btn-nft-refresh" class="btn btn-secondary btn-full" type="button">Refresh metadata</button>
+        <button id="btn-nft-refresh" class="btn btn-primary btn-full" type="button">Refresh</button>
       </div>
     </section>
 
@@ -805,7 +845,7 @@
         <div id="settings-error" class="error-banner hidden" role="alert"></div>
 
         <div class="about-footer">
-          <img src="icons/adicity-mark.svg" alt="Adicity" width="24" height="24" />
+          <span class="logo-mark logo-mark-sm" role="img" aria-label="Adicity"></span>
           <span>Adicity Wallet</span>
         </div>
       </div>

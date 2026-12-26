@@ -346,8 +346,28 @@ button[aria-busy="true"]::before {
   text-align: center;
 }
 
+.logo-mark {
+  display: inline-block;
+  flex: none;
+  background-image: url("icons/adicity-mark.svg");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+:root[data-theme="light"] .logo-mark {
+  background-image: url("icons/adicity-mark-light.svg");
+}
+
+.logo-mark-sm {
+  width: 24px;
+  height: 24px;
+}
+
 .hero-logo {
   display: block;
+  width: 60px;
+  height: 60px;
   margin: 0 auto 12px;
 }
 
@@ -1069,6 +1089,24 @@ select.input.input-compact {
   white-space: nowrap;
 }
 
+.suggestion-list:not(:empty) {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.suggestion-action {
+  flex: none;
+  color: var(--highlight);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+}
+
+.suggestion-row:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
 .empty-state {
   text-align: center;
   padding: 28px 16px;
@@ -1122,6 +1160,20 @@ select.input.input-compact {
 .summary-row > * { min-width: 0; }
 .summary-row > span:first-child { flex: none; }
 .detail-value { flex: 1; max-width: none; text-align: right; font-size: var(--font-size-label); overflow-wrap: anywhere; word-break: break-word; }
+.detail-value a { color: var(--highlight); overflow-wrap: anywhere; }
+.detail-value.unavailable { color: var(--muted); }
+.detail-token-balance {
+  margin-top: 6px;
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.detail-token-balance.unavailable {
+  color: var(--muted);
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
 .token-row-clickable { cursor: pointer; }
 .token-row-clickable:hover { border-color: var(--accent); }
 button.token-row {
@@ -1203,8 +1255,14 @@ button.nft-card { width: 100%; padding: 0; align-items: stretch; color: inherit;
 .detail-head .nft-collection-cover { width: var(--asset-header-size); height: var(--asset-header-size); }
 .nft-detail-image { display: block; width: 100%; max-height: 240px; aspect-ratio: 1 / 1; margin-bottom: 12px; border-radius: var(--radius-lg); object-fit: contain; background: var(--surface-2); }
 .nft-detail-heading { margin-bottom: 6px; }
-.nft-description { margin: 8px 0 12px; color: var(--muted); font-size: var(--font-size-label); white-space: pre-wrap; overflow-wrap: anywhere; }
-.nft-description:empty { display: none; }
+.nft-description-value { white-space: pre-wrap; }
+.nft-detail-owner {
+  margin-top: 6px;
+  font-size: var(--font-size-control);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.nft-detail-owner.unavailable { color: var(--muted); font-family: inherit; }
 .nft-attributes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .nft-attribute { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--font-size-label); }
 .nft-attribute-key { flex: 0 1 45%; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }

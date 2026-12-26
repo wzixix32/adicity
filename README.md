@@ -18,6 +18,7 @@ The vault format is v2 and is not compatible with v1 vaults created by v1.1.x or
 - SIP-018 structured-data signing from Settings, with the active-network chain ID and optional additional domain fields.
 - Sponsored transactions with an origin-signed transaction handoff and sponsor signing through the provider API.
 - BNSv2 base-name and subdomain resolution through the configured RPC. Base names resolve to their current NFT owner, are tracked in Collectibles by default, can be used as send recipients, and are shown in the address book; BNSv2 subdomains can be used as send recipients through their parent name's zonefile.
+- Adding a token or collection scans the active address's holdings through the configured Stacks API endpoint and offers unadded matching assets for quick selection. Manual contract entry remains available.
 - Settings for language, theme (dark by default, light selectable), auto-lock, RPC endpoints, IPFS/Arweave gateways, metadata, image, and contract caches, address book, connected sites, and password management.
 
 ## BNS resolution
@@ -48,6 +49,7 @@ Addresses of imported private-key accounts are added automatically. Outgoing tra
 - BNS resolution and simulation preview data are not cached in memory; each resolution or preview reads from the configured RPC. Changing RPC endpoints does not clear persistent caches.
 - The persistent contract cache (8 MiB) stores contract code and related files used by local Clarity simulation; it does not store simulation results. It is namespaced by network and RPC endpoint and evicts least recently used entries. The cache can be cleared from Settings.
 - Persistent token/collectible metadata and token-info data are capped at 2 MiB, and remote image blobs at 64 MiB; both evict the oldest fetched entries. Changing gateways clears these metadata and image caches. Image fetch failures are remembered for 10 seconds, and popup image object URLs are capped at 96 entries.
+- Token metadata and token-info caches store identity and metadata only. Owner-specific balances are fetched independently, and balance failures stay separate from metadata validity and cache entries.
 
 ## Build
 

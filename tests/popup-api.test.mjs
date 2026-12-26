@@ -7,6 +7,7 @@ const groups = [
   ["Wallet", "wallet-api.js"],
   ["Metadata", "metadata-api.js"],
   ["BalanceFormat", "balance-format-api.js"],
+  ["AssetHoldings", "asset-holdings-api.js"],
   ["Send", "send-api.js"],
   ["Nft", "nft-api.js"],
   ["Rpc", "rpc-api.js"],

@@ -250,3 +250,17 @@ test("password and private-key inputs use masked text fields instead of native p
   }
   assert.match(css, /\.secret-input\.is-revealed\s*\{[^}]*-webkit-text-security:\s*none/);
 });
+
+test("the in-app logo lightens its shared background color in the light theme", () => {
+  const darkLogo = readFileSync(new URL("../icons/adicity-mark.svg", import.meta.url), "utf8");
+  const lightLogo = readFileSync(new URL("../icons/adicity-mark-light.svg", import.meta.url), "utf8");
+  const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
+  const expectedLightLogo = darkLogo.replaceAll("#0f1a16", "#2f5b4e");
+
+  assert.equal(lightLogo, expectedLightLogo, "light logo should lighten every shared background element to one color");
+  assert.doesNotMatch(lightLogo, /#0f1a16/i);
+  assert.match(lightLogo, /<circle cx="64" cy="64" r="60" fill="#2f5b4e"\/>/);
+  assert.match(popupHtml, /class="hero-logo logo-mark"/, "the hero logo should use the themed CSS logo");
+  assert.match(css, /\.logo-mark\s*\{[^}]*background-image:\s*url\("icons\/adicity-mark\.svg"\)/);
+  assert.match(css, /:root\[data-theme="light"\]\s+\.logo-mark\s*\{[^}]*background-image:\s*url\("icons\/adicity-mark-light\.svg"\)/);
+});

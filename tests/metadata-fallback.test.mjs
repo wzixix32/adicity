@@ -46,8 +46,15 @@ const TOKEN_URI = "https://metadata.example/token.json";
 const NFT_URI = "https://metadata.example/nft.json";
 
 let contractReads = 0;
+let contractFunctions = [];
 let hiroTokenReads = 0;
 let hiroNftReads = 0;
+let balanceFails = false;
+let decimalsFails = false;
+let tokenUriFails = false;
+let tokenUriNone = false;
+let ownerFails = false;
+let ownerNone = false;
 function clarityResponse(value) {
   return new Response(JSON.stringify({ okay: true, result: "0x" + serializeCV(value) }), {
     status: 200,
@@ -59,13 +66,26 @@ globalThis.fetch = async (url) => {
   const href = String(url);
   if (href.includes("/v2/contracts/call-read/")) {
     contractReads += 1;
+    contractFunctions.push(href.split("/").pop());
     if (href.endsWith("/get-name")) return clarityResponse(Cl.ok(Cl.stringAscii("On-chain Token")));
     if (href.endsWith("/get-symbol")) return clarityResponse(Cl.ok(Cl.stringAscii("OCT")));
-    if (href.endsWith("/get-decimals")) return clarityResponse(Cl.ok(Cl.uint(6)));
+    if (href.endsWith("/get-decimals")) {
+      if (decimalsFails) throw new Error("decimals RPC failed");
+      return clarityResponse(Cl.ok(Cl.uint(6)));
+    }
     if (href.endsWith("/get-total-supply")) return clarityResponse(Cl.ok(Cl.uint(1000000n)));
-    if (href.endsWith("/get-balance")) return clarityResponse(Cl.ok(Cl.uint(123n)));
-    if (href.endsWith("/get-owner")) return clarityResponse(Cl.ok(Cl.some(Cl.principal(OWNER))));
+    if (href.endsWith("/get-balance")) {
+      if (balanceFails) throw new Error("balance RPC failed");
+      return clarityResponse(Cl.ok(Cl.uint(123n)));
+    }
+    if (href.endsWith("/get-owner")) {
+      if (ownerFails) throw new Error("owner RPC failed");
+      if (ownerNone) return clarityResponse(Cl.ok(Cl.none()));
+      return clarityResponse(Cl.ok(Cl.some(Cl.principal(OWNER))));
+    }
     if (href.endsWith("/get-token-uri")) {
+      if (tokenUriFails) throw new Error("token URI RPC failed");
+      if (tokenUriNone) return clarityResponse(Cl.ok(Cl.none()));
       const uri = href.includes("sample-collection") ? NFT_URI : TOKEN_URI;
       return clarityResponse(Cl.ok(Cl.some(Cl.stringAscii(uri))));
     }
@@ -102,12 +122,12 @@ after(() => {
 
 test("token metadata fills a missing image from the Hiro fallback", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, TOKEN_URI);
     return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK" });
   };
-  const info = await metadata.getTokenInfo(TOKEN_CONTRACT, OWNER, "testnet", { refresh: true });
+  const info = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
   assert.equal(info.image, "https://assets.hiro.so/sample-token.png");
   assert.equal(info.metadata?.image, "https://assets.hiro.so/sample-token.png");
   assert.equal(info.name, "On-chain Token");
@@ -115,7 +135,8 @@ test("token metadata fills a missing image from the Hiro fallback", async () => 
   assert.equal(info.validMetadata, true);
   assert.equal(remoteFetches, 1);
   assert.equal(hiroTokenReads, 1);
-  assert.ok(contractReads >= 6);
+  assert.ok(contractReads >= 5);
+  assert.ok(!contractFunctions.includes("get-balance"));
 });
 
 test("collectible metadata fills a missing image from the Hiro fallback", async () => {
@@ -136,11 +157,141 @@ test("collectible metadata fills a missing image from the Hiro fallback", async 
   assert.ok(contractReads >= 2);
 });
 
+test("token balance failures stay out of metadata validity and cache", async () => {
+  await local.clear();
+  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteMetadata = (url) => {
+    assert.equal(url, TOKEN_URI);
+    return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK" });
+  };
+  const info = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
+  assert.equal(info.validMetadata, true);
+  assert.ok(!info.issues.some((issue) => issue.startsWith("get-balance:")));
+  assert.ok(!contractFunctions.includes("get-balance"));
+
+  const cacheKey = `adicity.tokeninfo.testnet.${TOKEN_CONTRACT}`;
+  const cached = local.data.get(cacheKey);
+  assert.ok(cached);
+  assert.equal(cached.validMetadata, true);
+  assert.ok(!cached.issues.some((issue) => issue.startsWith("get-balance:")));
+
+  balanceFails = true;
+  contractFunctions = [];
+  let balance = null;
+  try {
+    balance = await metadata.getTokenBalance(TOKEN_CONTRACT, OWNER, "testnet");
+  } finally {
+    balanceFails = false;
+  }
+  assert.equal(balance.balanceUnavailable, true);
+  assert.equal(balance.balance, "0");
+  assert.match(balance.balanceIssue, /^get-balance:/);
+  assert.deepEqual(contractFunctions, ["get-balance"]);
+  assert.equal(hiroTokenReads, 1);
+
+  const recoveredBalance = await metadata.getTokenBalance(TOKEN_CONTRACT, OWNER, "testnet");
+  assert.equal(recoveredBalance.balanceUnavailable, false);
+  assert.equal(recoveredBalance.balance, "123");
+  assert.equal(recoveredBalance.balanceIssue, null);
+
+  const recoveredMetadata = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet");
+  assert.equal(recoveredMetadata.validMetadata, true);
+
+  local.data.set(cacheKey, {
+    ...cached,
+    validMetadata: false,
+    issues: [...cached.issues, "get-balance: legacy", "invalid owner address"],
+  });
+  const migrated = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet");
+  assert.equal(migrated.validMetadata, true);
+  assert.ok(!migrated.issues.includes("get-balance: legacy"));
+  assert.ok(!migrated.issues.includes("invalid owner address"));
+});
+
+test("token decimals stay unknown when no source provides them", async () => {
+  await local.clear();
+  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteMetadata = (url) => {
+    assert.equal(url, TOKEN_URI);
+    return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK", image: "https://cdn.example/token.png" });
+  };
+  let info;
+  decimalsFails = true;
+  try {
+    info = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
+  } finally {
+    decimalsFails = false;
+  }
+  assert.equal(info.decimals, null);
+});
+
+test("token URI absence and read failures are reported separately", async () => {
+  await local.clear();
+  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteMetadata = (url) => {
+    assert.equal(url, TOKEN_URI);
+    return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK", image: "https://cdn.example/token.png" });
+  };
+  let absent;
+  tokenUriNone = true;
+  try {
+    absent = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
+  } finally {
+    tokenUriNone = false;
+  }
+  assert.equal(absent.tokenUri, null);
+  assert.equal(absent.tokenUriUnavailable, false);
+
+  await local.clear();
+  let failed;
+  tokenUriFails = true;
+  try {
+    failed = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
+  } finally {
+    tokenUriFails = false;
+  }
+  assert.equal(failed.tokenUri, null);
+  assert.equal(failed.tokenUriUnavailable, true);
+});
+
+test("collectible ownership and URI availability are reported honestly", async () => {
+  await local.clear();
+  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  let failed;
+  ownerFails = true;
+  tokenUriFails = true;
+  try {
+    failed = await nft.getNftInfo(NFT_CONTRACT, "sample", "1", OWNER, "testnet", { refresh: true });
+  } finally {
+    ownerFails = false;
+    tokenUriFails = false;
+  }
+  assert.equal(failed.ownerUnavailable, true);
+  assert.equal(failed.ownerMissing, false);
+  assert.equal(failed.tokenUri, null);
+  assert.equal(failed.tokenUriUnavailable, true);
+
+  await local.clear();
+  ownerNone = true;
+  tokenUriNone = true;
+  let empty;
+  try {
+    empty = await nft.getNftInfo(NFT_CONTRACT, "sample", "1", OWNER, "testnet", { refresh: true });
+  } finally {
+    ownerNone = false;
+    tokenUriNone = false;
+  }
+  assert.equal(empty.ownerUnavailable, false);
+  assert.equal(empty.ownerMissing, true);
+  assert.equal(empty.tokenUri, null);
+  assert.equal(empty.tokenUriUnavailable, false);
+});
+
 test("token metadata uses the Hiro fallback when the metadata URI cannot be fetched", async () => {
   await local.clear();
   remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
   remoteMetadata = () => { throw new Error("metadata gateway unavailable"); };
-  const info = await metadata.getTokenInfo(TOKEN_CONTRACT, OWNER, "testnet", { refresh: true });
+  const info = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
   assert.equal(info.image, "https://assets.hiro.so/sample-token.png");
   assert.equal(info.name, "On-chain Token");
   assert.equal(info.tokenUri, TOKEN_URI);

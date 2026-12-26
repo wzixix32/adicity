@@ -44,7 +44,10 @@ export interface NftInfo {
   assetName: string;
   tokenId: string;
   owner: string | null;
+  ownerUnavailable: boolean;
+  ownerMissing: boolean;
   tokenUri: string | null;
+  tokenUriUnavailable: boolean;
   metadata: NftMetadata | null;
   name: string;
   description: string;
@@ -480,13 +483,20 @@ export async function getNftInfo(
     typeof metadata?.external_url === "string" ? resolveGatewayUrl(metadata.external_url) : null;
   const animationUrl =
     typeof metadata?.animation_url === "string" ? resolveGatewayUrl(metadata.animation_url) : null;
+  const finalTokenUri = tokenUri || loaded?.uri || null;
+  const ownerUnavailable = issues.some((issue) => issue.startsWith("get-owner:"));
+  const ownerMissing = !ownerUnavailable && !onChainOwner;
+  const tokenUriUnavailable = !finalTokenUri && issues.some((issue) => issue.startsWith("get-token-uri:"));
 
   return {
     contract: normalizedContract,
     assetName: cleanedAsset,
     tokenId: numericTokenId.toString(),
     owner: onChainOwner ?? (validOwner ? owner.trim() : null),
-    tokenUri: tokenUri || loaded?.uri || null,
+    ownerUnavailable,
+    ownerMissing,
+    tokenUri: finalTokenUri,
+    tokenUriUnavailable,
     metadata,
     name,
     description,

@@ -1,6 +1,7 @@
 import * as adicityWallet from "./wallet-api.js";
 import * as adicityMetadata from "./metadata-api.js";
 import * as adicityBalanceFormat from "./balance-format-api.js";
+import * as adicityAssetHoldings from "./asset-holdings-api.js";
 import * as adicitySend from "./send-api.js";
 import * as adicityNft from "./nft-api.js";
 import * as adicityRpc from "./rpc-api.js";
@@ -920,6 +921,8 @@ async function loadNftCollections(network, acct) {
     tokenIds: [],
     count: 0,
     coverImage: identiconDataUri(item.contract, "circle", 48),
+    collectionInfo: null,
+    holdingsUnavailable: false,
     error: null,
     items: [],
     itemsLoaded: false,
@@ -930,10 +933,12 @@ async function loadNftCollections(network, acct) {
     try {
       col.tokenIds = await adicityNft.getNftHoldings(col.contract, col.assetName, acct.address, network);
       col.count = col.tokenIds.length;
+      col.holdingsUnavailable = false;
     } catch (err) {
       col.error = err instanceof Error ? errorMessage(err) : String(err);
+      col.holdingsUnavailable = true;
     }
-    const coverImage = await loadNftCollectionImage(col.contract, col.assetName, network, col.tokenIds, acct.address);
+    const coverImage = await loadNftCollectionImage(col, network, acct.address);
     col.coverImage = coverImage || identiconDataUri(col.contract, "circle", 48);
   }));
 
@@ -941,24 +946,24 @@ async function loadNftCollections(network, acct) {
 }
 
 /**
- * @param {string} contract
- * @param {string} assetName
+ * @param {any} col
  * @param {import("./wallet-api").Network} network
- * @param {string[]} tokenIds
  * @param {string} owner
  * @param {boolean} [refresh]
  * @returns {Promise<string | null>}
  */
-async function loadNftCollectionImage(contract, assetName, network, tokenIds, owner, refresh = false) {
+async function loadNftCollectionImage(col, network, owner, refresh = false) {
+  let info = null;
   try {
-    const info = await adicityNft.getNftCollectionInfo(contract, network, { refresh });
-    if (info.image) return info.image;
+    info = await adicityNft.getNftCollectionInfo(col.contract, network, { refresh });
   } catch {
-    // The collection image falls back to an owned token's metadata.
+    info = null;
   }
-  if (!tokenIds.length) return null;
+  col.collectionInfo = info;
+  if (info && info.image) return info.image;
+  if (!col.tokenIds.length) return null;
   try {
-    const cover = await adicityNft.getNftInfo(contract, assetName, tokenIds[0], owner, network, { refresh });
+    const cover = await adicityNft.getNftInfo(col.contract, col.assetName, col.tokenIds[0], owner, network, { refresh });
     return cover.image || null;
   } catch {
     return null;
@@ -972,26 +977,27 @@ async function loadTokens(network, acct) {
     const [contract, assetName = ""] = String(entry).split("::");
     return { contract, assetName };
   });
-  const infos = await adicityMetadata.getTokensInfo(
-    savedContracts.map((item) => item.contract),
-    acct.address,
-    network
-  );
+  const contracts = savedContracts.map((item) => item.contract);
+  const [infos, balances] = await Promise.all([
+    adicityMetadata.getTokensMetadata(contracts, network),
+    adicityMetadata.getTokenBalances(contracts, acct.address, network),
+  ]);
   const tokens = infos.map((info, index) => ({
     key: `${info.contract}::${savedContracts[index].assetName}`,
     contract: info.contract,
     assetName: savedContracts[index].assetName,
     name: info.name,
+    nameUnavailable: info.nameUnavailable,
     symbol: info.symbol,
+    symbolUnavailable: info.symbolUnavailable,
     decimals: info.decimals,
-    balance: info.balance,
-    balanceUnavailable: info.balanceUnavailable,
+    balance: balances[index].balance,
+    balanceUnavailable: balances[index].balanceUnavailable,
+    balanceIssue: balances[index].balanceIssue,
     image: info.image,
     tokenUri: info.tokenUri,
+    tokenUriUnavailable: info.tokenUriUnavailable,
   }));
-  if (tokens.length && tokens.every((token) => token.balanceUnavailable)) {
-    throw new Error("Unable to load token balances");
-  }
   return tokens;
 }
 
@@ -1202,12 +1208,12 @@ function renderTokenList() {
     const amt = document.createElement("div");
     amt.className = "token-amt";
     const balanceAvailable = !tok.balanceUnavailable;
-    amt.textContent = balanceAvailable ? formatAmount(tok.balance, tok.decimals) : "Unavailable";
+    amt.textContent = balanceAvailable ? formatAmount(tok.balance, tok.decimals ?? 0) : "Unavailable";
     amt.classList.toggle("unavailable", !balanceAvailable);
     row.addEventListener("click", () => openTokenDetail(tok.key));
     row.append(left, amt);
     list.appendChild(row);
-    if (balanceAvailable) trackDashboardBalance(amt, tok.balance, tok.decimals);
+    if (balanceAvailable) trackDashboardBalance(amt, tok.balance, tok.decimals ?? 0);
   }
 }
 
@@ -1237,6 +1243,8 @@ function setDashboardTab(tab) {
 /** @param {any} col */
 function nftCollectionName(col) {
   if (adicityBns.isBnsCollection(col.contract, col.assetName)) return tr("BNS names");
+  const metadataName = col.collectionInfo && typeof col.collectionInfo.name === "string" ? col.collectionInfo.name.trim() : "";
+  if (metadataName) return metadataName;
   return col.assetName || col.contract.split(".")[1] || col.contract;
 }
 
@@ -1392,7 +1400,7 @@ function renderActivity() {
       const counterparty = ftOutgoing ? ftTransfer.recipient : ftTransfer.sender;
       detail = counterparty ? tr(ftOutgoing ? "To {address}" : "From {address}", { address: shortAddress(counterparty) }) : "";
       value = matched
-        ? `${formatAmount(ftTransfer.amount || "0", matched.decimals)} ${matched.symbol}`
+        ? `${formatAmount(ftTransfer.amount || "0", matched.decimals ?? 0)} ${matched.symbol}`
         : `${ftTransfer.amount || "0"} ${label}`;
     } else if (tx.tx_type === "token_transfer") {
       kind = outgoing ? "Sent STX" : "Received STX";
@@ -1441,13 +1449,36 @@ function renderTokenDetail() {
   const fallback = identiconDataUri(token.contract, "circle", 64);
   const image = $("detail-token-image");
   setSafeImageSource(image, token.image, fallback);
-  $("detail-token-name").textContent = token.name;
-  $("detail-token-symbol").textContent = token.symbol;
+  const displayName = token.nameUnavailable ? tr("Unavailable") : token.name;
+  const displaySymbol = token.symbolUnavailable ? tr("Unavailable") : token.symbol;
+  $("detail-token-name").textContent = displayName;
+  $("detail-token-symbol").textContent = displaySymbol;
+  const metaName = $("detail-token-meta-name");
+  const metaSymbol = $("detail-token-meta-symbol");
+  metaName.textContent = displayName;
+  metaSymbol.textContent = displaySymbol;
+  metaName.classList.toggle("unavailable", Boolean(token.nameUnavailable));
+  metaSymbol.classList.toggle("unavailable", Boolean(token.symbolUnavailable));
   $("detail-token-contract").textContent = token.contract;
-  $("detail-token-asset").textContent = token.assetName || "—";
-  $("detail-token-decimals").textContent = String(token.decimals);
-  $("detail-token-balance").textContent = token.balanceUnavailable ? "Unavailable" : formatAmount(token.balance, token.decimals);
-  $("detail-token-uri").textContent = token.tokenUri || "—";
+  const assetName = String(token.assetName || "").trim();
+  $("detail-token-asset").textContent = assetName;
+  $("detail-token-asset-row").classList.toggle("hidden", !assetName);
+  const decimals = typeof token.decimals === "number" && Number.isFinite(token.decimals) && token.decimals >= 0
+    ? token.decimals
+    : null;
+  const decimalsEl = $("detail-token-decimals");
+  decimalsEl.textContent = decimals === null ? tr("Unavailable") : String(decimals);
+  decimalsEl.classList.toggle("unavailable", decimals === null);
+  const balanceEl = $("detail-token-balance");
+  const balanceAvailable = !token.balanceUnavailable;
+  balanceEl.textContent = balanceAvailable ? formatAmount(token.balance, decimals ?? 0) : "Unavailable";
+  balanceEl.classList.toggle("unavailable", !balanceAvailable);
+  const tokenUri = String(token.tokenUri || "").trim();
+  const tokenUriUnavailable = Boolean(token.tokenUriUnavailable);
+  const tokenUriEl = $("detail-token-uri");
+  tokenUriEl.textContent = tokenUriUnavailable ? tr("Unavailable") : tokenUri || tr("None");
+  tokenUriEl.classList.toggle("unavailable", tokenUriUnavailable);
+  $("detail-token-balance-note").textContent = "";
   $("detail-token-note").textContent = "";
   const removeButton = $("btn-token-remove");
   if (removeButton.dataset.confirming === "1") {
@@ -1466,26 +1497,51 @@ async function refreshTokenDetail() {
   if (!token || !account) return;
   const previousImage = token.image;
   const button = $("btn-token-refresh");
-  const note = $("detail-token-note");
+  const metadataNote = $("detail-token-note");
+  const balanceNote = $("detail-token-balance-note");
   setButtonBusy(button, true);
-  note.textContent = "";
+  metadataNote.textContent = "";
+  balanceNote.textContent = "";
   try {
-    const info = await adicityMetadata.getTokenInfo(token.contract, account.address, network, { refresh: true, requireBalance: true });
-    invalidateCachedImage(previousImage, info.image);
-    Object.assign(token, {
-      name: info.name,
-      symbol: info.symbol,
-      decimals: info.decimals,
-      balance: info.balance,
-      balanceUnavailable: false,
-      image: info.image,
-      tokenUri: info.tokenUri,
-    });
+    const [metadataResult, balanceResult] = await Promise.allSettled([
+      adicityMetadata.getTokenMetadata(token.contract, network, { refresh: true }),
+      adicityMetadata.getTokenBalance(token.contract, account.address, network),
+    ]);
+    let metadataError = "";
+    let balanceError = "";
+    if (metadataResult.status === "fulfilled") {
+      const info = metadataResult.value;
+      invalidateCachedImage(previousImage, info.image);
+      Object.assign(token, {
+        name: info.name,
+        nameUnavailable: info.nameUnavailable,
+        symbol: info.symbol,
+        symbolUnavailable: info.symbolUnavailable,
+        decimals: info.decimals,
+        image: info.image,
+        tokenUri: info.tokenUri,
+        tokenUriUnavailable: info.tokenUriUnavailable,
+      });
+    } else {
+      metadataError = errorMessage(metadataResult.reason) || "Unable to refresh metadata.";
+    }
+    if (balanceResult.status === "fulfilled") {
+      const info = balanceResult.value;
+      Object.assign(token, {
+        balance: info.balance,
+        balanceUnavailable: info.balanceUnavailable,
+        balanceIssue: info.balanceIssue,
+      });
+      if (info.balanceUnavailable) balanceError = info.balanceIssue || "Unable to refresh balance.";
+    } else {
+      balanceError = errorMessage(balanceResult.reason) || "Unable to refresh balance.";
+    }
     renderTokenDetail();
     renderDashboard();
-    note.textContent = "";
+    metadataNote.textContent = metadataError;
+    balanceNote.textContent = balanceError;
   } catch (err) {
-    note.textContent = errorMessage(err) || "Unable to refresh metadata.";
+    metadataNote.textContent = errorMessage(err) || "Unable to refresh metadata.";
   } finally {
     setButtonBusy(button, false);
   }
@@ -1612,8 +1668,23 @@ function renderNftCollectionDetail() {
   }
   $("nft-collection-name").textContent = nftCollectionName(col);
   $("nft-collection-contract").textContent = col.contract;
-  $("nft-collection-asset").textContent = col.assetName || "—";
-  $("nft-collection-owned").textContent = String(col.count ?? (col.tokenIds ? col.tokenIds.length : 0));
+  const assetName = String(col.assetName || "").trim();
+  $("nft-collection-asset").textContent = assetName;
+  $("nft-collection-asset-row").classList.toggle("hidden", !assetName);
+  const ownedEl = $("nft-collection-owned");
+  const ownedAvailable = !col.holdingsUnavailable;
+  ownedEl.textContent = ownedAvailable
+    ? String(col.count ?? (col.tokenIds ? col.tokenIds.length : 0))
+    : tr("Unavailable");
+  ownedEl.classList.toggle("unavailable", !ownedAvailable);
+  $("nft-collection-meta-name").textContent = nftCollectionName(col);
+  const collectionInfo = col.collectionInfo;
+  const collectionDescription = String(collectionInfo?.description || "");
+  $("nft-collection-meta-description").textContent = collectionDescription;
+  $("nft-collection-description-row").classList.toggle("hidden", !collectionDescription.trim());
+  const collectionUri = String(collectionInfo?.uri || "").trim();
+  $("nft-collection-meta-uri").textContent = collectionUri;
+  $("nft-collection-uri-row").classList.toggle("hidden", !collectionUri);
   const cover = $("nft-collection-cover");
   const fallback = identiconDataUri(col.contract, "circle", 56);
   setSafeImageSource(cover, col.coverImage, fallback);
@@ -1646,7 +1717,10 @@ async function loadNftCollectionItems(col) {
           assetName: col.assetName,
           tokenId,
           owner: acct.address,
+          ownerUnavailable: true,
+          ownerMissing: false,
           tokenUri: null,
+          tokenUriUnavailable: true,
           metadata: null,
           name: nftCollectionName(col) + " #" + tokenId,
           description: "",
@@ -1682,14 +1756,21 @@ async function refreshNftCollectionDetail() {
   if (note) note.textContent = "";
   try {
     const previousCover = col.coverImage;
-    const tokenIds = await adicityNft.getNftHoldings(col.contract, col.assetName, acct.address, network);
+    let tokenIds;
+    try {
+      tokenIds = await adicityNft.getNftHoldings(col.contract, col.assetName, acct.address, network);
+    } catch (err) {
+      col.holdingsUnavailable = true;
+      throw err;
+    }
+    col.holdingsUnavailable = false;
     col.tokenIds = tokenIds;
     col.count = tokenIds.length;
     col.error = null;
     col.items = [];
     col.itemsLoaded = false;
     col.itemsLoading = false;
-    const coverImage = await loadNftCollectionImage(col.contract, col.assetName, network, tokenIds, acct.address, true);
+    const coverImage = await loadNftCollectionImage(col, network, acct.address, true);
     col.coverImage = coverImage || identiconDataUri(col.contract, "circle", 48);
     invalidateCachedImage(previousCover, col.coverImage);
     renderDashboard();
@@ -1712,14 +1793,29 @@ function renderNftDetail() {
   const image = $("nft-detail-image");
   const fallback = nftFallbackImage(item);
   setSafeImageSource(image, item.image, fallback);
-  $("nft-detail-name").textContent = item.name || item.tokenId;
+  const displayName = item.name || item.tokenId;
+  $("nft-detail-name").textContent = displayName;
   $("nft-detail-collection").textContent = nftCollectionName(col);
-  $("nft-detail-description").textContent = item.description || "";
+  $("nft-detail-meta-name").textContent = displayName;
+  const ownerEl = $("nft-detail-owner");
+  const ownerUnavailable = Boolean(item.ownerUnavailable);
+  ownerEl.textContent = ownerUnavailable
+    ? tr("Unavailable")
+    : item.ownerMissing
+      ? tr("None")
+      : item.owner || tr("None");
+  ownerEl.classList.toggle("unavailable", ownerUnavailable);
   $("nft-detail-token-id").textContent = "#" + item.tokenId;
-  $("nft-detail-owner").textContent = item.owner || "—";
   $("nft-detail-contract").textContent = item.contract;
   $("nft-detail-asset").textContent = item.assetName;
-  $("nft-detail-uri").textContent = item.tokenUri || "—";
+  const description = String(item.description || "");
+  $("nft-detail-description").textContent = description;
+  $("nft-detail-description-row").classList.toggle("hidden", !description.trim());
+  const tokenUri = String(item.tokenUri || "").trim();
+  const tokenUriUnavailable = Boolean(item.tokenUriUnavailable) && !tokenUri;
+  const tokenUriEl = $("nft-detail-uri");
+  tokenUriEl.textContent = tokenUriUnavailable ? tr("Unavailable") : tokenUri || tr("None");
+  tokenUriEl.classList.toggle("unavailable", tokenUriUnavailable);
   const externalRow = $("nft-detail-external-row");
   const external = $("nft-detail-external");
   external.textContent = "";
@@ -1769,10 +1865,11 @@ function renderNftDetail() {
     attrsWrap.classList.add("hidden");
   }
   const sendButton = $("btn-nft-send");
-  const owned = !item.owner || item.owner === acct?.address;
+  const ownerKnown = !item.ownerUnavailable && !item.ownerMissing;
+  const owned = ownerKnown && item.owner === acct?.address;
   if (sendButton) {
     sendButton.disabled = !owned;
-    sendButton.title = owned ? "" : "This account does not own this collectible";
+    sendButton.title = owned || !ownerKnown ? "" : "This account does not own this collectible";
   }
   $("nft-detail-note").textContent = "";
 }
@@ -2519,7 +2616,7 @@ function updateSendAvailable() {
     $("send-available").textContent = ready ? `${formatAmount(state.stxMicroBalance, 6)} STX` : "Unavailable";
   } else {
     $("send-available").textContent = ready
-      ? `${formatAmount(token.balance, token.decimals)} ${token.symbol}`
+      ? `${formatAmount(token.balance, token.decimals ?? 0)} ${token.symbol}`
       : "Unavailable";
   }
   $("btn-send-max").disabled = !ready;
@@ -2708,7 +2805,7 @@ function bindEvents() {
     if (state.tokensStatus !== "ready") return;
     const token = state.tokens.find((item) => item.key === selected);
     if (token && !token.balanceUnavailable) {
-      $("send-amount").value = formatAmount(token.balance, token.decimals).replace(/,/g, "");
+      $("send-amount").value = formatAmount(token.balance, token.decimals ?? 0).replace(/,/g, "");
     }
   });
   $("btn-send-submit").addEventListener("click", async () => {
@@ -2776,7 +2873,7 @@ function bindEvents() {
       } else {
         const token = state.tokens.find((item) => item.key === asset);
         if (!token) throw new Error("Selected token not found");
-        const raw = adicityMetadata.parseTokenAmount(amount, token.decimals).toString();
+        const raw = adicityMetadata.parseTokenAmount(amount, token.decimals ?? 0).toString();
         const feePreview = await adicitySend.previewSip10Transfer(
           token.contract,
           resolvedRecipient.address,
@@ -2813,6 +2910,113 @@ function bindEvents() {
     }
   });
 
+  let tokenScanSequence = 0;
+  let nftScanSequence = 0;
+
+  /**
+   * @param {HTMLElement} list
+   * @param {{ contract: string, assetName: string, subtitle: string, failureKey: string, onAdd: () => Promise<void> }} option
+   */
+  function appendSuggestionRow(list, option) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "token-row token-row-clickable suggestion-row";
+    row.title = `${option.assetName} — ${option.contract}`;
+    const left = document.createElement("div");
+    left.className = "token-left";
+    const img = document.createElement("img");
+    img.className = "token-icon";
+    img.alt = "";
+    img.src = identiconDataUri(option.contract, "circle", 34);
+    const meta = document.createElement("div");
+    meta.className = "token-meta";
+    const nameEl = document.createElement("div");
+    nameEl.className = "token-name suggestion-name";
+    nameEl.textContent = option.assetName;
+    const subEl = document.createElement("div");
+    subEl.className = "token-sub suggestion-contract";
+    subEl.textContent = option.subtitle;
+    meta.append(nameEl, subEl);
+    left.append(img, meta);
+    const action = document.createElement("span");
+    action.className = "suggestion-action";
+    action.textContent = tr("Add");
+    row.append(left, action);
+    row.addEventListener("click", async () => {
+      const rows = /** @type {HTMLButtonElement[]} */ ([...list.querySelectorAll(".suggestion-row")]);
+      for (const button of rows) button.disabled = true;
+      try {
+        await option.onAdd();
+      } catch {
+        for (const button of rows) button.disabled = false;
+        showToast(tr(option.failureKey));
+      }
+    });
+    list.appendChild(row);
+  }
+
+  async function scanHeldTokens() {
+    const sequence = ++tokenScanSequence;
+    const list = $("token-scan-list");
+    const acct = activeAccount();
+    const network = activeNetwork();
+    list.textContent = "";
+    if (!acct) return;
+    try {
+      const [holdings, stored] = await Promise.all([
+        adicityAssetHoldings.getAddressAssetHoldings(acct.address, network),
+        loadTokenStore(),
+      ]);
+      if (sequence !== tokenScanSequence) return;
+      const saved = new Set(stored[network] || []);
+      const suggestions = holdings.fungibleTokens.filter(
+        (item) => !saved.has(`${item.contract}::${item.assetName}`)
+      );
+      for (const item of suggestions) {
+        appendSuggestionRow(list, {
+          contract: item.contract,
+          assetName: item.assetName,
+          subtitle: item.contract,
+          failureKey: "Unable to add token",
+          onAdd: () => saveToken(item.contract, item.assetName),
+        });
+      }
+    } catch {
+      // Discovery is optional; the manual form remains usable without it.
+    }
+  }
+
+  async function scanHeldNfts() {
+    const sequence = ++nftScanSequence;
+    const list = $("nft-scan-list");
+    const acct = activeAccount();
+    const network = activeNetwork();
+    list.textContent = "";
+    if (!acct) return;
+    try {
+      const [holdings, stored] = await Promise.all([
+        adicityAssetHoldings.getAddressAssetHoldings(acct.address, network),
+        loadNftCollectionStore(),
+      ]);
+      if (sequence !== nftScanSequence) return;
+      const saved = new Set(stored[network] || []);
+      const suggestions = holdings.nftCollections.filter(
+        (item) => !saved.has(nftCollectionKey(item.contract, item.assetName))
+      );
+      for (const item of suggestions) {
+        appendSuggestionRow(list, {
+          contract: item.contract,
+          assetName: item.assetName,
+          subtitle: `${tr("{count} owned", { count: item.count })} · ${item.contract}`,
+          failureKey: "Unable to add collection",
+          onAdd: () => saveNftCollection(item.contract, item.assetName),
+        });
+      }
+    } catch {
+      // Discovery is optional; the manual form remains usable without it.
+    }
+  }
+
   // Add token
   $("btn-go-add-token").addEventListener("click", () => {
     $("token-contract-input").value = "";
@@ -2820,6 +3024,7 @@ function bindEvents() {
     $("btn-token-submit").textContent = "Add token";
     showError("token-error", "");
     showView("view-add-token");
+    void scanHeldTokens();
   });
   $("token-contract-input").addEventListener("input", () => {
     $("token-asset-group").classList.add("hidden");
@@ -3067,6 +3272,7 @@ function bindEvents() {
     $("btn-nft-add-submit").textContent = "Add collection";
     showError("nft-add-error", "");
     showView("view-add-nft");
+    void scanHeldNfts();
   });
   $("nft-contract-input").addEventListener("input", () => {
     $("nft-asset-group").classList.add("hidden");

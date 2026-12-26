@@ -8,7 +8,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.popup.json",
     "typecheck:popup": "tsc -p tsconfig.popup.json",
-    "test": "npm run build && node --test tests/address.test.mjs tests/address-book.test.mjs tests/balance-format.test.mjs tests/wallet.test.mjs tests/avatar-hash.test.mjs tests/activity.test.mjs tests/send-preview.test.mjs tests/nonce-manager.test.mjs tests/site-permissions.test.mjs tests/rpc.test.mjs tests/gateways.test.mjs tests/metadata.test.mjs tests/metadata-fallback.test.mjs tests/nft-cache.test.mjs tests/metadata-cache.test.mjs tests/image-store.test.mjs tests/remote-fetch.test.mjs tests/clarity-cache.test.mjs tests/bns.test.mjs tests/sip018.test.mjs tests/sponsored.test.mjs tests/inflight.test.mjs tests/popup-api.test.mjs tests/popup-symbols.test.mjs tests/i18n.test.mjs tests/styles.test.mjs",
+    "test": "npm run build && node --test tests/address.test.mjs tests/address-book.test.mjs tests/asset-holdings.test.mjs tests/balance-format.test.mjs tests/wallet.test.mjs tests/avatar-hash.test.mjs tests/activity.test.mjs tests/send-preview.test.mjs tests/nonce-manager.test.mjs tests/site-permissions.test.mjs tests/rpc.test.mjs tests/gateways.test.mjs tests/metadata.test.mjs tests/metadata-fallback.test.mjs tests/nft-cache.test.mjs tests/metadata-cache.test.mjs tests/image-store.test.mjs tests/remote-fetch.test.mjs tests/clarity-cache.test.mjs tests/bns.test.mjs tests/sip018.test.mjs tests/sponsored.test.mjs tests/inflight.test.mjs tests/popup-api.test.mjs tests/popup-symbols.test.mjs tests/i18n.test.mjs tests/styles.test.mjs",
     "build": "node scripts/build.mjs",
     "package": "python3 scripts/package.py",
     "release": "npm run typecheck && npm test && npm run package"

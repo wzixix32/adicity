@@ -20,6 +20,7 @@ const esmBundles = [
   ["src/wallet.ts", "wallet-api"],
   ["src/rpc.ts", "rpc-api"],
   ["src/balance-format.ts", "balance-format-api"],
+  ["src/asset-holdings.ts", "asset-holdings-api"],
   ["src/gateways.ts", "gateways-api"],
   ["src/metadata.ts", "metadata-api"],
   ["src/image-store.ts", "image-store-api"],
