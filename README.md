@@ -1,62 +1,71 @@
 # Adicity Wallet
 
-Adicity is a browser wallet extension for Stacks, available for Chromium and Firefox. It supports mnemonic wallets and imported private-key accounts, STX and SIP-010 token transfers, SIP-009 collectibles, DApp connections, transaction review, and local Clarity simulation. The interface is available in English and Traditional Chinese.
+Adicity is a browser wallet extension for Stacks, available for Chromium and Firefox. It keeps mnemonic wallets and imported private-key accounts in a locally encrypted vault, supports STX, SIP-010 token, and SIP-009 collectible transfers, and provides a DApp provider with approval previews, BNSv2 resolution, SIP-018 signing, sponsored transactions, and local Clarity simulation. The interface is available in English and Traditional Chinese.
 
 ## Features
 
-- Multiple mnemonic wallets with independently manageable derived accounts, imported private-key accounts (hex or WIF), and an address book that also collects outgoing recipients and imported private-key account addresses.
-- Mainnet and testnet support with separate custom Stacks API endpoints. Selecting an account or wallet on another network asks for confirmation.
-- Balances, transfers, and activity for STX, SIP-010 tokens, and SIP-009 collectibles. Dashboard balances use scientific notation when the ordinary decimal form would not fit or the first significant digit is at 10^-6 or below; token detail views retain decimal formatting.
-- Locally encrypted wallet data and metadata. The password is used for signing and key-management actions; one password unlocks all wallets and imported private-key accounts. The session expires according to the auto-lock setting. New and changed passwords must be at least 64 bits when encoded as UTF-8.
-- DApp provider exposed as `window.AdicityProvider` and, when available, `window.StacksProvider`. Connections and signing requests prompt for user approval; permissions are scoped to the site, account, and network and can be reviewed and removed.
-- Approval windows show request details; when the wallet is locked, they prompt for the unlock password before displaying account or request details. Transaction previews include contract calls and arguments, post-conditions, fees, and balance impact where available. Direct sends of STX, SIP-010 tokens, and SIP-009 collectibles are reviewed before signing.
-- Local Clarity simulation for supported contract calls, showing return values, events, and execution cost. Simulation results are advisory; contract deployments and native STX transfers are not locally simulated.
-- SIP-018 structured-data signing from Settings, with the active-network chain ID and optional additional domain fields.
-- Sponsored transactions with an origin-signed transaction handoff and sponsor signing through the provider API.
-- BNSv2 base-name and subdomain resolution through the configured RPC. Base names resolve to their current NFT owner, are tracked in Collectibles by default, can be used as send recipients, and are shown in the address book; BNSv2 subdomains can be used as send recipients through their parent name's zonefile.
-- Adding a token or collection scans the active address's holdings through the configured Stacks API endpoint and offers unadded matching assets for quick selection. Manual contract entry remains available.
-- Settings for language, theme (dark by default, light selectable), auto-lock, RPC endpoints, IPFS/Arweave gateways, metadata, image, and contract caches, address book, connected sites, and password management.
+- **Wallets and accounts:** Multiple mnemonic wallets with derived accounts and imported private-key accounts (hex or WIF). Wallets and accounts can be created, imported, derived, renamed, and removed, and one vault password protects them all.
+- **Networks:** Mainnet and testnet support, each with its own configurable Stacks API/RPC endpoint. Switching to an account or wallet on the other network asks for confirmation.
+- **Assets and activity:** Balances, recent activity, SIP-010 tokens, and SIP-009 collectibles for the active account. Tokens and collections can be added by contract identifier; adding one scans the active address's holdings and offers unadded matches, while manual contract entry remains available.
+- **Transfers and receive:** Direct STX, SIP-010, and SIP-009 transfers support fee priority or a custom fee and show a review before signing. Recipients can be Stacks addresses or BNS names, and outgoing recipients are added to the address book after broadcast. The Receive view shows the active account address, its network, and a QR code.
+- **BNSv2 names:** Base names (`name.namespace`) resolve to their current NFT owner. One-level subdomains (`label.name.namespace`) resolve through the parent name's inline JSON zonefile. Owned base names are discovered from BNSv2 NFT holdings and included in Collectibles by default. Resolved addresses are displayed before direct sends and stored in address-book entries rather than kept as live name bindings. BNS names are accepted as recipients in direct sends and address-book entries; provider transfer methods take Stacks addresses.
+- **Address book:** Manual add, edit, and remove, plus automatic collection of imported private-key account addresses and outgoing transfer recipients after imports and broadcasts. Incoming transfers, contract principals, and non-transfer calls are not added, and transaction history is not scanned. Existing entries and names are preserved. Automatic entries use the imported account name, a resolved BNS name where available, or a shortened address; entries can display resolved BNS names.
+- **DApp provider and approvals:** The in-page provider exposes Stacks connection, transfer, contract, and signing methods. Connections are scoped to the site origin, account, and network and can be reviewed or removed in Settings. Signing and transaction requests require a connected site and open an approval window with request details and warnings. See [DApp provider](#dapp-provider) and [Security](#security).
+- **SIP-018 signer:** A Settings form signs SIP-018 structured data with the active network's chain ID, a domain name and version, optional additional domain fields, and a Clarity message.
+- **Sponsored transactions:** The provider verifies an origin-signed sponsored transaction, adds the sponsor fee and a sponsor nonce, and returns the completed transaction for broadcast without broadcasting it.
+- **Local Clarity simulation:** Contract calls, SIP-010 and SIP-009 transfers, and contract-call transactions can be simulated locally from approval previews, showing the return value, events, and execution cost. Simulations are advisory; native STX transfers and contract deployments are not locally simulated.
+- **Settings:** Language, theme, auto-lock timer (5, 15, or 30 minutes; default 15), RPC endpoints, IPFS/Arweave gateways, cache sizes and clearing, address book, connected sites, password change, recovery phrase and private-key reveal, and the SIP-018 signer.
 
-## BNS resolution
+## DApp provider
 
-Base BNSv2 names resolve to their current NFT owner, read from the configured Stacks RPC. BNSv2 subdomains (`label.name.namespace`) resolve by reading the parent name's inline JSON zonefile from the configured RPC; the subdomain `owner` must be a standard Stacks address. Base-name resolution does not use zonefile-declared addresses. The Receive page does not display BNSv2 names.
+The content script injects the provider into HTTPS pages and `localhost`/`127.0.0.1` pages; it does not inject it into other HTTP pages or `file://` pages. The provider is exposed as `window.AdicityProvider` and, when that name is unused, `window.StacksProvider`. It exposes `request(method, params)`, `supportedMethods()`, and `getProductInfo()`.
 
-Base names owned by an address are discovered from BNSv2 NFT holdings and appear in Collectibles and the address book. BNSv2 subdomains are zonefile entries rather than NFTs, so they are not enumerated as owned names or used as primary names. External subdomain files and CID/URL zonefiles are not used. Address book entries store the resolved address rather than a live name-to-address binding.
+Supported request methods:
 
-When a BNS recipient is used in a direct send, the confirmation view displays the resolved address that will be used for the transfer.
+| Area | Methods |
+| --- | --- |
+| Connection | `getAddresses`, `stx_getAddresses`, `getInfo` |
+| Transfers and contracts | `stx_transferStx`, `stx_transferSip10Ft`, `stx_transferSip9Nft`, `stx_callContract`, `stx_deployContract` |
+| Signing | `stx_signMessage`, `stx_signStructuredMessage`, `stx_signTransaction`, `stx_sponsorTransaction`, `stx_signHash` |
 
-## Address book collection
+`getInfo` returns the provider name and version without opening an approval. Connection methods open a connection approval unless the site already has permission for the active account and network. Signing and transaction methods require that permission and open an approval window; provider transfer methods take Stacks addresses rather than BNS names. Account or network changes invalidate pending approvals.
 
-Addresses of imported private-key accounts are added automatically. Outgoing transfer recipients are added after a transfer is broadcast from the wallet or through the provider. Incoming transfers, contract principals, and non-transfer calls without a standard recipient are not added. Existing entries and their names are preserved. Newly collected entries use the imported account name, a resolved BNS name where available, or a shortened address. Transaction history is not scanned to populate the address book.
+Approval windows show the site origin, request details and raw request JSON, transaction previews with fees and post-conditions where applicable, and warnings. An approval window expires after two minutes. Each origin may have one pending approval and up to 20 approval requests per minute, and at most five approvals can be pending overall.
+
+## Security
+
+- **Vault:** All wallets, imported private-key accounts, and their metadata are stored in a single version 3 vault. The password is processed with Argon2id (64 MiB memory, 3 iterations, parallelism 1, 16-byte salt) to derive a 256-bit key. Secrets and metadata are encrypted with AES-256-GCM; additional authenticated data binds records to their identifiers, and a separate metadata key is wrapped with the password-derived key.
+- **Passwords:** Passwords may contain arbitrary Unicode. New and changed passwords must be at least 64 bits when encoded as UTF-8, and existing passwords remain valid for unlocking. Password and private-key fields use masked text inputs rather than native browser password fields, and the extension does not use browser credential storage. Password fields are cleared after submission and when leaving a view; revealed recovery phrases and private keys are cleared after 60 seconds and when the popup is hidden, navigated away from, locked, or closed.
+- **Sessions:** The unlock expiry and a session metadata key are kept in session storage; the password-derived vault key is not persisted. The wallet can be locked manually and otherwise expires according to the selected auto-lock interval.
+- **Approvals:** Approval windows show request details before signing. When the vault is locked, they prompt for the password before showing account or request details, and signing and transaction approvals verify the password. Open approvals are bound to the active account and network and become invalid if either changes.
+- **Preview enforcement:** Non-connect approvals require a current preview and a valid quote. The fee shown in the preview is stored in that quote and reused for the approved transaction, including the sponsor fee, rather than being re-estimated after approval. Site-supplied nonces on transfer, contract-call, and deployment requests are validated and shown as provided by the site. Contract deployments show the full contract code and size, and `stx_signHash` shows a blind-signing warning.
+- **Simulation:** Clarity simulation is advisory. Approval previews warn when contract calls are not simulated or when post-condition mode allows unrestricted asset movement.
+
+## Permissions and data handling
+
+- **Browser permissions:** The Chromium and Firefox manifests request `storage` and `alarms`, plus host access to `https://*/*`, `http://localhost/*`, and `http://127.0.0.1/*`. Host access is used for provider injection on HTTPS and loopback pages, configured Stacks API/RPC requests, and token/collectible metadata and image requests. Provider injection is limited to HTTPS and loopback pages and does not run on other HTTP pages or `file://` pages.
+- **Local data:** `browser.storage.local` contains the encrypted vault, extension settings (including auto-lock, RPC, and gateway configuration), token and collectible lists, address book, connected-site permissions, pending nonce reservations, and metadata caches. `browser.storage.session` contains the unlock expiry and session metadata key. `localStorage` contains the UI language and theme preferences. IndexedDB holds the image and contract-code caches.
+- **Caches:** The metadata cache is limited to 2 MiB, the image cache to 64 MiB, and the contract cache to 8 MiB; each can be cleared from Settings. Changing IPFS/Arweave gateways clears the metadata and image caches. Changing RPC endpoints does not clear existing caches. The contract cache stores contract code for local simulation, not simulation results.
+- **Network requests:** Configured Stacks API/RPC endpoints receive account addresses, balances, activity, token and contract reads, BNS lookups, fee and nonce requests, and transaction broadcasts. Token and collectible metadata and images are requested from HTTPS URLs declared by asset data or from configured IPFS/Arweave gateways; a failed IPFS read is retried through `https://gateway.pinata.cloud`. Remote metadata and image requests require HTTPS, reject URLs containing credentials, do not follow redirects, and enforce timeout and response-size limits. Custom RPC endpoints must use HTTPS; HTTP is allowed only for `localhost` and `127.0.0.1`.
+- **No project backend or telemetry:** The extension does not include analytics or telemetry and does not use a project-operated server.
 
 ## Architecture
 
-- The popup interface (`popup.html`, `styles.css`, and the modules under `src/popup/`, bundled to `popup.js`) provides wallet, account, asset, address-book, and settings views.
-- The background script (`src/background.ts`) handles provider requests, approvals, site permissions, signing, transaction submission, and metadata and image requests.
-- The approval window (`approval.html`, `src/approval.ts`) displays DApp requests and transaction previews for confirmation.
-- The content script (`src/content.ts`) and injected provider (`src/inpage.ts`) expose the wallet API to supported web pages.
-- TypeScript modules under `src/` are bundled into browser ES modules and minified IIFE scripts by `scripts/build.mjs`. A separate worker runs Clarity simulations.
-- `dist-chromium/` and `dist-firefox/` contain the same application code with browser-specific manifests.
-- Theme colors are generated by `scripts/palette.mjs` with the same mixing steps in both themes. The light field is anchored to the icon yellow (`#f8e5a2`) and the dark accent is anchored to the icon light green (`#a6c0b2`); the anchors and generated token values are checked against `icons/adicity-mark.svg` and both stylesheets.
-- Sponsored transactions use a serialized Stacks transaction as the handoff artifact. Origin signing returns a handoff object with its `type`, `version`, `network`, and `txHex`; `stx_sponsorTransaction` verifies the origin signature, adds the sponsor nonce and fee, and returns the completed transaction without broadcasting it.
-
-## Cache policy
-
-- BNS resolution and simulation preview data are not cached in memory; each resolution or preview reads from the configured RPC. Changing RPC endpoints does not clear persistent caches.
-- The persistent contract cache (8 MiB) stores contract code and related files used by local Clarity simulation; it does not store simulation results. It is namespaced by network and RPC endpoint and evicts least recently used entries. The cache can be cleared from Settings.
-- Persistent token/collectible metadata and token-info data are capped at 2 MiB, and remote image blobs at 64 MiB; both evict the oldest fetched entries. Changing gateways clears these metadata and image caches. Image fetch failures are remembered for 10 seconds, and popup image object URLs are capped at 96 entries.
-- Token metadata and token-info caches store identity and metadata only. Owner-specific balances are fetched independently, and balance failures stay separate from metadata validity and cache entries.
+- `popup.html`, `styles.css`, and the TypeScript modules under `src/popup/` implement the wallet views; the build generates `popup.js` from `src/popup/main.ts`. `approval.html` and `src/approval.ts` implement DApp approval windows.
+- `src/background.ts` handles provider requests, approvals, site permissions, signing, transaction submission, and remote fetch requests. `src/content.ts` and `src/inpage.ts` inject and bridge the page provider.
+- Shared modules under `src/` implement the vault, BNS resolution, address book, asset and activity loading, SIP-018 signing, sponsored transactions, Clarity simulation, and caches. A Web Worker (`src/clarity-simulation-worker.ts`) runs local Clarity simulations.
+- `scripts/build.mjs` bundles the entry points with esbuild into `dist-chromium/` and `dist-firefox/` and generates `popup.js`. Both distributions contain the same application code with browser-specific manifests. `scripts/package.py` creates the zip archives.
 
 ## Build
 
-Requires Node.js 20+, Python 3, and npm.
+Requires Node.js 20 or newer (CI uses Node.js 22), Python 3, and npm.
 
 ```bash
 npm ci
 npm run release
 ```
 
-`npm run release` runs the typecheck, tests, builds both browser targets, and writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`.
+`npm run release` runs the TypeScript typecheck and Node test suite, builds both browser targets, and writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`. `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the shared and popup TypeScript projects.
 
 ## Load locally
 
@@ -65,36 +74,24 @@ npm run release
 
 ## Development and testing
 
-```bash
-npm test
-npm run typecheck
-npm run release
-```
+CI runs `npm run typecheck`, `npm test`, `npm run package`, and `npm audit --audit-level=high` on every push and pull request. A scheduled workflow runs the dependency audit weekly.
 
-`npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the TypeScript sources. `npm run release` is the release gate and includes the packaged archives.
-
-CI also runs a headless-Firefox approval smoke test (`tests/browser/approval_smoke.py`) after building the extension.
-
-## Permissions and data handling
-
-- The manifests request the `storage` and `alarms` permissions, and host access to HTTPS origins, `localhost`, and `127.0.0.1` for provider injection, RPC requests, and metadata and image requests.
-- The DApp provider is injected into HTTPS pages and local loopback pages. It is not injected into other HTTP pages or `file://` pages.
-- The encrypted vault stores all wallets, imported private-key accounts, and their metadata, including addresses, public keys, derivation paths, and names. It is unlocked by one password. It uses Argon2id (64 MiB memory, 3 iterations, parallelism 1, 16-byte salt) and AES-256-GCM; wallet and private-account secrets are bound to their identifiers with additional authenticated data. The unlock expiry and a session metadata key are kept in session storage while unlocked.
-- Password and private-key fields use masked text inputs rather than native browser password fields; the extension does not use browser credential storage for them. Passwords may contain arbitrary Unicode. The 64-bit minimum is applied to the UTF-8 encoding. Password fields are cleared after submission attempts and when leaving a view. Recovery phrases and private keys revealed in Settings are removed from the page after 60 seconds, on lock, on view changes, when the popup is hidden, and on unload.
-- Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, the address book, site permissions, and pending nonce reservations.
-- Metadata and image caches can be cleared from Settings; changing gateways also clears them. Images supplied as data URIs are stored with their metadata instead of being duplicated.
-- Token and collectible metadata and images are requested through the background script using the HTTPS URLs declared by token and collectible data, or the built-in or configured IPFS/Arweave gateways for IPFS/Arweave URIs. Remote requests use HTTPS and reject URLs containing credentials. Failed IPFS reads are retried through the built-in fallback gateway `gateway.pinata.cloud`. Redirects are not followed, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.
-- The extension does not include analytics or telemetry. Account addresses, BNS lookups, and transaction data are sent to the configured RPC endpoints. Metadata and image requests are sent to the HTTPS hosts declared by token and collectible data and to IPFS/Arweave gateways; failed IPFS reads are retried through `gateway.pinata.cloud`.
+CI also runs a headless-Firefox approval smoke test (`tests/browser/approval_smoke.py`) after building and packaging the extension. It covers wallet setup, site connection, a previewed `stx_signMessage` approval, and the `stx_signHash` blind-signing warning. A local run requires the dependencies in `tests/browser/requirements.txt`, Firefox, and geckodriver.
 
 ## Limitations
 
 - Hardware wallets are not supported.
 - Bitcoin, PSBT, Ordinals, and Runes are not supported.
-- BNS resolution covers base names (`name.namespace`) and one-level subdomains (`label.name.namespace`) whose parent name has an inline JSON zonefile; external subdomain files and CID/URL zonefiles are not resolved.
+- Only Stacks mainnet and testnet are supported; custom endpoints must be compatible with the Stacks API/RPC interfaces used by the wallet.
+- Only vault format v3 is supported. Older or unsupported vault records are not migrated or overwritten.
+- The vault password cannot be recovered; recovery phrases and private keys are the only way to restore access.
+- BNS resolution supports base names and one-level subdomains whose parent name has an inline JSON zonefile. External subdomain files and CID/URL zonefiles are not resolved. Subdomains must resolve to a standard Stacks address; they are not enumerated as owned names or used as primary names, and the Receive view does not display BNS names.
+- Address book auto-collection does not scan transaction history and does not add incoming transfers, contract principals, or non-transfer calls.
+- Local Clarity simulation is advisory; native STX transfers and contract deployments are not locally simulated.
 
 ## Accessibility
 
-The interface uses ARIA tabs with keyboard navigation and visible focus indicators.
+The interface uses ARIA tab semantics with keyboard navigation and visible focus indicators.
 
 ## License
 
