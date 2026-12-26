@@ -73,6 +73,8 @@ npm run release
 
 `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the TypeScript sources. `npm run release` is the release gate and includes the packaged archives.
 
+CI also runs a headless-Firefox approval smoke test (`tests/browser/approval_smoke.py`) after building the extension.
+
 ## Permissions and data handling
 
 - The manifests request the `storage` and `alarms` permissions, and host access to HTTPS origins, `localhost`, and `127.0.0.1` for provider injection, RPC requests, and metadata and image requests.

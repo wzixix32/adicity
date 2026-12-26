@@ -16,3 +16,5 @@ popup.js
 
 # Local test material
 .pwtest/
+__pycache__/
+tests/browser/failure.png

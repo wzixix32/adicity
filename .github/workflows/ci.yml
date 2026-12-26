@@ -22,3 +22,31 @@ jobs:
       - run: npm test
       - run: npm run package
       - run: npm audit --audit-level=high
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --disable-pip-version-check -r tests/browser/requirements.txt
+      - name: Locate Firefox and geckodriver
+        run: |
+          if command -v firefox >/dev/null 2>&1; then
+            echo "FIREFOX_BINARY=$(command -v firefox)" >> "$GITHUB_ENV"
+          fi
+          if command -v geckodriver >/dev/null 2>&1; then
+            echo "GECKODRIVER=$(command -v geckodriver)" >> "$GITHUB_ENV"
+          elif [ -x /usr/local/share/gecko_driver/geckodriver ]; then
+            echo "GECKODRIVER=/usr/local/share/gecko_driver/geckodriver" >> "$GITHUB_ENV"
+          fi
+      - run: python3 tests/browser/approval_smoke.py
