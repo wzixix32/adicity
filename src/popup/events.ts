@@ -9,7 +9,8 @@ import * as adicityGateways from "../gateways";
 import * as adicityClarityCache from "../clarity-cache";
 import * as adicityImageStore from "../image-store";
 import * as adicitySitePermissions from "../site-permissions";
-import { AUTOLOCK_KEY, MIN_PASSWORD_LENGTH } from "../constants";
+import { AUTOLOCK_KEY } from "../constants";
+import { MIN_PASSWORD_BITS, meetsPasswordBitFloor } from "../password-bits";
 import { identiconDataUri } from "../avatar-hash";
 import { displayName, tr } from "../i18n";
 import * as adicityBns from "../bns";
@@ -625,8 +626,8 @@ export function bindEvents() {
         showError("add-wallet-error", "Passwords do not match");
         return;
       }
-      if (password.length < MIN_PASSWORD_LENGTH) {
-        showError("add-wallet-error", tr("Password must be at least {n} characters", { n: MIN_PASSWORD_LENGTH }));
+      if (!meetsPasswordBitFloor(password)) {
+        showError("add-wallet-error", tr("Password must be at least {n} bits when encoded as UTF-8", { n: MIN_PASSWORD_BITS }));
         return;
       }
     }
@@ -1245,8 +1246,8 @@ export function bindEvents() {
     const oldPw = $("chg-old-pw").value;
     const newPw = $("chg-new-pw").value;
     clearPasswordChangeFields();
-    if (newPw.length < MIN_PASSWORD_LENGTH) {
-      showError("settings-error", tr("New password must be at least {n} characters", { n: MIN_PASSWORD_LENGTH }));
+    if (!meetsPasswordBitFloor(newPw)) {
+      showError("settings-error", tr("New password must be at least {n} bits when encoded as UTF-8", { n: MIN_PASSWORD_BITS }));
       return;
     }
     const button = $("btn-change-pw");

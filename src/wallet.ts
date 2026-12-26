@@ -1,5 +1,6 @@
 import { createStorageKey } from "./storage";
-import { DEFAULT_SESSION_TTL_MS, MIN_PASSWORD_LENGTH, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
+import { DEFAULT_SESSION_TTL_MS, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
+import { MIN_PASSWORD_BITS, meetsPasswordBitFloor } from "./password-bits";
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { HDKey } from "@scure/bip32";
@@ -223,10 +224,10 @@ function normalizeDisplayName(value: string, kind: string): string {
 }
 
 function assertValidPassword(password: string): void {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+  if (typeof password !== "string" || !meetsPasswordBitFloor(password)) {
     throw new WalletError(
       "VALIDATION_ERROR",
-      `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+      `Password must be at least ${MIN_PASSWORD_BITS} bits when encoded as UTF-8`
     );
   }
 }

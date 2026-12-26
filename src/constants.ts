@@ -8,7 +8,6 @@ export const DEFAULT_AUTOLOCK_MINUTES = 15;
 export const DEFAULT_SESSION_TTL_MS = DEFAULT_AUTOLOCK_MINUTES * 60 * 1000;
 
 // Shared UI, retry, and cache policy constants.
-export const MIN_PASSWORD_LENGTH = 8;
 export const IMAGE_FAILURE_TTL_MS = 10_000;
 export const MAX_CACHED_IMAGES = 96;
 export const ACTIVITY_PAGE_LIMIT = 20;

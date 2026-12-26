@@ -159,6 +159,25 @@ test("creating over an existing vault never replaces it", async () => {
   assert.deepEqual(storedVault(), before);
 });
 
+test("new and changed passwords must meet the UTF-8 bit-length floor", async () => {
+  await resetStorage();
+  await assert.rejects(
+    () => wallet.createVault(wallet.newMnemonic(), "1234567", "testnet", "Too Short"),
+    /at least 64 bits when encoded as UTF-8/
+  );
+  await assert.rejects(
+    () => wallet.createVaultFromPrivateKey(PRIVATE_KEY, "😀", "testnet", "Too Short"),
+    /at least 64 bits when encoded as UTF-8/
+  );
+  await wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet", "Test Wallet");
+  await assert.rejects(
+    () => wallet.changePassword(PASSWORD, "ééé"),
+    /at least 64 bits when encoded as UTF-8/
+  );
+  await wallet.changePassword(PASSWORD, NEW_PASSWORD);
+  await wallet.verifyVaultPassword(NEW_PASSWORD);
+});
+
 test("unsupported stored vaults are never treated as absent", async () => {
   await resetStorage();
   const existing = { version: 2, kdf: { algorithm: "PBKDF2-SHA256", salt: "c2FsdA==", iterations: 600000 } };
