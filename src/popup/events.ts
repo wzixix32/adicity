@@ -2,6 +2,7 @@ import * as adicityWallet from "../wallet";
 import * as adicityMetadata from "../metadata";
 import * as adicityAssetHoldings from "../asset-holdings";
 import * as adicitySend from "../send";
+import type { SendFees } from "../send";
 import * as adicityNft from "../nft";
 import * as adicityRpc from "../rpc";
 import * as adicityGateways from "../gateways";
@@ -25,6 +26,17 @@ import { clearImageCache } from "./images";
 import { openNftSend, refreshNftCollectionDetail, refreshNftDetail, renderNftCollectionDetail, renderNftDetail, saveNftCollection, showSendReview } from "./nft";
 import { createVault, lockVault, refreshVaultState, touchUiSession, unlockVault } from "./session";
 import { activeAccount, activeNetwork, activePrivateAccount, activeWallet, bindBnsRecipientHint, clearAddPasswordFields, clearPasswordChangeFields, clearSettingsSecrets, clearSip018Result, clearUnlockPasswordField, copyText, errorMessage, openSip018View, promptVaultPassword, requireInlineConfirm, scheduleRevealedSecretsClear, selectedAddNetwork, setButtonBusy, setDashboardTab, settingsSecretEpoch, showError, showToast, showView, updateTabActions } from "./ui";
+
+declare global {
+  interface Window {
+    qrcode?: (typeNumber: number, errorCorrectionLevel: string) => {
+      addData(data: string): void;
+      make(): void;
+      createSvgTag(cellSize: number, margin: number): string;
+    };
+  }
+}
+
 export function updateSendAvailable() {
   const selected = $("send-asset").value;
   const token = selected === "STX" ? null : state.tokens.find((item) => item.key === selected);
@@ -48,8 +60,7 @@ export function bindSelectIndicators() {
   } catch {
     // Fall back to class-based arrow state when selector support cannot be detected.
   }
-  /** @type {NodeListOf<HTMLSelectElement>} */
-  const selects = document.querySelectorAll("select.input");
+  const selects = document.querySelectorAll<HTMLSelectElement>("select.input");
   selects.forEach((select) => {
     const close = () => select.classList.remove("select-open");
     select.addEventListener("mousedown", () => select.classList.add("select-open"));
@@ -117,8 +128,7 @@ export function bindEvents() {
     }
   });
 
-  /** @type {NodeListOf<HTMLButtonElement>} */
-  const tabButtons = document.querySelectorAll(".tab-btn");
+  const tabButtons = document.querySelectorAll<HTMLButtonElement>(".tab-btn");
   tabButtons.forEach((btn) => {
     btn.addEventListener("click", () => setDashboardTab(btn.dataset.tab));
     btn.addEventListener("keydown", (event) => {
@@ -232,7 +242,7 @@ export function bindEvents() {
     const recipient = $("send-recipient").value.trim();
     const amount = $("send-amount").value.trim();
     const asset = $("send-asset").value;
-    const feePriority = /** @type {"low" | "standard" | "high" | "custom"} */ ($("send-fee-priority").value);
+    const feePriority = $("send-fee-priority").value as "low" | "standard" | "high" | "custom";
     const customFeeText = $("send-custom-fee").value.trim();
     if (!sender) { showError("send-error", "Wallet is locked"); return; }
     if (!adicityBns.parseBnsRecipient(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
@@ -243,7 +253,7 @@ export function bindEvents() {
       showError("send-error", "Enter a valid positive amount");
       return;
     }
-    let feeOptions;
+    let feeOptions: SendFees;
     try {
       if (feePriority === "custom") {
         if (!/^\d+(\.\d+)?$/.test(customFeeText)) throw new Error("Enter a valid custom fee in STX");
@@ -335,7 +345,7 @@ export function bindEvents() {
    * @param {HTMLElement} list
    * @param {{ contract: string, assetName: string, subtitle: string, failureKey: string, onAdd: () => Promise<void> }} option
    */
-  function appendSuggestionRow(list, option) {
+  function appendSuggestionRow(list: HTMLElement, option: { contract: string, assetName: string, subtitle: string, failureKey: string, onAdd: () => Promise<void> }) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "token-row token-row-clickable suggestion-row";
@@ -361,7 +371,7 @@ export function bindEvents() {
     action.textContent = tr("Add");
     row.append(left, action);
     row.addEventListener("click", async () => {
-      const rows = /** @type {HTMLButtonElement[]} */ ([...list.querySelectorAll(".suggestion-row")]);
+      const rows = [...list.querySelectorAll<HTMLButtonElement>(".suggestion-row")];
       for (const button of rows) button.disabled = true;
       try {
         await option.onAdd();
@@ -450,12 +460,12 @@ export function bindEvents() {
   });
   $("btn-token-back").addEventListener("click", () => showView("view-dashboard"));
   /** @param {string} contract @param {string} assetName */
-  async function saveToken(contract, assetName) {
+  async function saveToken(contract: string, assetName: string) {
     const network = activeNetwork();
     const stored = await loadTokenStore();
     const entry = `${contract}::${assetName}`;
     const entries = stored[network] || [];
-    const normalized = entries.filter((item) => {
+    const normalized = entries.filter((item: any) => {
       const [existingContract, existingAsset = ""] = String(item).split("::");
       return !(existingContract === contract && existingAsset === assetName);
     });
@@ -571,8 +581,7 @@ export function bindEvents() {
 
   // Shared Add / Import flow
   $("btn-open-add").addEventListener("click", () => openAddOrImport(false, "mnemonic"));
-  /** @type {NodeListOf<HTMLButtonElement>} */
-  const secretTypeButtons = document.querySelectorAll("#add-secret-type .seg-btn");
+  const secretTypeButtons = document.querySelectorAll<HTMLButtonElement>("#add-secret-type .seg-btn");
   secretTypeButtons.forEach((button) => {
     button.addEventListener("click", () => setImportMode(button.dataset.secretType));
   });
@@ -672,7 +681,7 @@ export function bindEvents() {
     requireInlineConfirm($("btn-token-remove"), "Confirm remove", async () => {
       const stored = await loadTokenStore();
       const entries = stored[network] || [];
-      stored[network] = entries.filter((item) => {
+      stored[network] = entries.filter((item: any) => {
         const [contract, assetName = ""] = String(item).split("::");
         return !(contract === token.contract && assetName === (token.assetName || ""));
       });
@@ -764,7 +773,7 @@ export function bindEvents() {
     requireInlineConfirm($("btn-nft-collection-remove"), "Confirm remove", async () => {
       const stored = await loadNftCollectionStore();
       const entries = stored[network] || [];
-      stored[network] = entries.filter((entry) => {
+      stored[network] = entries.filter((entry: any) => {
         const parsed = parseNftCollectionEntry(entry);
         return !(parsed.contract === col.contract && parsed.assetName === col.assetName);
       });
@@ -815,9 +824,9 @@ export function bindEvents() {
       showError("nft-send-error", "Invalid Stacks recipient address or BNS name");
       return;
     }
-    const feePriority = /** @type {"low" | "standard" | "high" | "custom"} */ ($("nft-send-fee-priority").value);
+    const feePriority = $("nft-send-fee-priority").value as "low" | "standard" | "high" | "custom";
     const customFeeText = $("nft-send-custom-fee").value.trim();
-    let feeOptions;
+    let feeOptions: SendFees;
     try {
       if (feePriority === "custom") {
         if (!/^\d+(\.\d+)?$/.test(customFeeText)) throw new Error("Enter a valid custom fee in STX");
@@ -1057,7 +1066,7 @@ export function bindEvents() {
   }
 
   /** @param {number} bytes */
-  function formatCacheSize(bytes) {
+  function formatCacheSize(bytes: number) {
     if (!bytes) return "0 B";
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

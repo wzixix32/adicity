@@ -11,13 +11,12 @@ document.addEventListener("visibilitychange", () => {
 
 export let settingsSecretEpoch = 0;
 
-/** @type {number | null} */
-export let revealedSecretsTimer = null;
+export let revealedSecretsTimer: number | null = null;
 
 export const REVEALED_SECRET_TTL_MS = 60_000;
 
 /** @param {Array<{ address: string; network: import("../wallet").Network }>} accounts */
-export async function removeSitePermissionsForAccounts(accounts) {
+export async function removeSitePermissionsForAccounts(accounts: Array<{ address: string; network: import("../wallet").Network }>) {
   if (!accounts.length) return;
   try {
     await adicitySitePermissions.removeConnectedSitePermissionsForAccounts(accounts);
@@ -38,7 +37,7 @@ export function clearUnlockPasswordField() {
 export function clearAddFormSecrets() {
   state.generatedMnemonic = "";
   for (const id of ["add-wallet-mnemonic", "add-wallet-private-key"]) {
-    const field = /** @type {HTMLInputElement} */ ($(id));
+    const field = $(id) as HTMLInputElement;
     if (field) field.value = "";
   }
   clearAddPasswordFields();
@@ -50,14 +49,14 @@ export function clearAddFormSecrets() {
 
 export function clearAddPasswordFields() {
   for (const id of ["add-password", "add-password-confirm"]) {
-    const field = /** @type {HTMLInputElement} */ ($(id));
+    const field = $(id) as HTMLInputElement;
     if (field) field.value = "";
   }
 }
 
 export function clearPasswordChangeFields() {
   for (const id of ["chg-old-pw", "chg-new-pw"]) {
-    const field = /** @type {HTMLInputElement} */ ($(id));
+    const field = $(id) as HTMLInputElement;
     if (field) field.value = "";
   }
 }
@@ -93,10 +92,10 @@ export function scheduleRevealedSecretsClear() {
 }
 
 /** @param {unknown} error @returns {string} */
-export function errorMessage(error) {
+export function errorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "message" in error) {
-    const message = /** @type {{ message?: unknown }} */ (error).message;
+    const message = (error as { message?: unknown }).message;
     if (typeof message === "string") return message;
   }
   return String(error);
@@ -105,15 +104,14 @@ export function errorMessage(error) {
 export function clearSettingsSecrets() {
   clearRevealedSecrets();
   for (const id of ["reveal-pw", "reveal-private-pw"]) {
-    const field = /** @type {HTMLInputElement} */ ($(id));
+    const field = $(id) as HTMLInputElement;
     if (field) field.value = "";
   }
   clearPasswordChangeFields();
 }
 
-/** @returns {Promise<string | null>} */
-export function promptVaultPassword() {
-  return new Promise((resolve) => {
+export function promptVaultPassword(): Promise<string | null> {
+  return new Promise<string | null>((resolve) => {
     const dialog = $("vault-password-dialog");
     const input = $("vault-password-input");
     if (!dialog || !input || dialog.open) {
@@ -139,7 +137,7 @@ $("vault-password-cancel")?.addEventListener("click", () => {
 });
 
 /** @param {string} viewId */
-export function showView(viewId) {
+export function showView(viewId: string) {
   if (viewId === "view-unlock") {
     const passwordDialog = $("vault-password-dialog");
     if (passwordDialog?.open) passwordDialog.close("cancel");
@@ -156,13 +154,12 @@ export function showView(viewId) {
 }
 
 /** @param {string} viewId */
-export function focusActiveView(viewId) {
+export function focusActiveView(viewId: string) {
   const view = $(viewId);
   if (!view) return;
-  /** @type {HTMLElement | null} */
-  let target = null;
+  let target: HTMLElement | null = null;
   if (viewId === "view-unlock") target = $("unlock-password");
-  else if (viewId === "view-language") target = /** @type {HTMLElement | null} */ (view.querySelector("button"));
+  else if (viewId === "view-language") target = view.querySelector("button");
   target?.focus({ preventScroll: true });
 }
 
@@ -186,9 +183,9 @@ export function openSip018View() {
 }
 
 /** @param {string} inputId @param {string} hintId */
-export function bindBnsRecipientHint(inputId, hintId) {
-  const input = /** @type {HTMLInputElement | null} */ ($(inputId));
-  const hint = /** @type {HTMLElement | null} */ ($(hintId));
+export function bindBnsRecipientHint(inputId: string, hintId: string) {
+  const input = $(inputId) as HTMLInputElement | null;
+  const hint = $(hintId) as HTMLElement | null;
   if (!input || !hint) return;
   let timer = 0;
   let seq = 0;
@@ -236,12 +233,12 @@ export function bindBnsRecipientHint(inputId, hintId) {
 }
 
 /** @param {import("../wallet").Network} nextNetwork */
-export function confirmNetworkSwitch(nextNetwork) {
+export function confirmNetworkSwitch(nextNetwork: import("../wallet").Network): Promise<boolean> {
   const dialog = $("network-switch-dialog");
   $("network-switch-message").textContent = tr("This account uses {network}. Switching will change the active network.", {
     network: tr(nextNetwork === "mainnet" ? "Mainnet" : "Testnet"),
   });
-  return new Promise((resolve) => {
+  return new Promise<boolean>((resolve) => {
     const onClose = () => {
       dialog.removeEventListener("close", onClose);
       resolve(dialog.returnValue === "confirm");
@@ -252,11 +249,10 @@ export function confirmNetworkSwitch(nextNetwork) {
   });
 }
 
-/** @type {number | null} */
-export let toastTimer = null;
+export let toastTimer: number | null = null;
 
 /** @param {string} msg */
-export function showToast(msg) {
+export function showToast(msg: string) {
   const el = $("toast");
   el.textContent = msg;
   el.classList.remove("hidden");
@@ -265,7 +261,7 @@ export function showToast(msg) {
 }
 
 /** @param {string} elId @param {string} msg */
-export function showError(elId, msg) {
+export function showError(elId: string, msg: string) {
   const el = $(elId);
   if (!msg) {
     el.classList.add("hidden");
@@ -277,7 +273,7 @@ export function showError(elId, msg) {
 }
 
 /** @param {HTMLButtonElement | null} button @param {boolean} busy */
-export function setButtonBusy(button, busy) {
+export function setButtonBusy(button: HTMLButtonElement | null, busy: boolean) {
   if (!button) return;
   if (busy) {
     button.disabled = true;
@@ -289,7 +285,7 @@ export function setButtonBusy(button, busy) {
 }
 
 /** @param {string} text @param {string} [label] */
-export async function copyText(text, label = "Copied to clipboard") {
+export async function copyText(text: string, label: string = "Copied to clipboard") {
   try {
     await navigator.clipboard.writeText(text);
     showToast(label);
@@ -331,16 +327,15 @@ export function activeAccount() {
 }
 
 /** @param {string} tab */
-export function updateTabActions(tab) {
+export function updateTabActions(tab: string) {
   $("btn-go-add-token")?.classList.toggle("hidden", tab !== "assets");
   $("btn-go-add-collection")?.classList.toggle("hidden", tab !== "nfts");
 }
 
 /** @param {string} [tab] */
-export function setDashboardTab(tab) {
+export function setDashboardTab(tab?: string) {
   const target = tab === "nfts" || tab === "activity" ? tab : "assets";
-  /** @type {NodeListOf<HTMLButtonElement>} */
-  const tabButtons = document.querySelectorAll(".tab-btn");
+  const tabButtons = document.querySelectorAll<HTMLButtonElement>(".tab-btn");
   tabButtons.forEach((button) => {
     const selected = button.dataset.tab === target;
     button.classList.toggle("active", selected);
@@ -354,7 +349,7 @@ export function setDashboardTab(tab) {
 }
 
 /** @param {string} titleText @param {string} descText */
-export function makeEmptyState(titleText, descText) {
+export function makeEmptyState(titleText: string, descText: string) {
   const wrap = document.createElement("div");
   wrap.className = "empty-state";
   const title = document.createElement("div");
@@ -369,7 +364,7 @@ export function makeEmptyState(titleText, descText) {
 
 // --- Event Wiring ---
 /** @param {HTMLButtonElement} button @param {string} label @param {() => any} action */
-export function requireInlineConfirm(button, label, action) {
+export function requireInlineConfirm(button: HTMLButtonElement, label: string, action: () => any) {
   if (button.dataset.confirming === "1") {
     clearTimeout(Number(button.dataset.confirmTimer));
     delete button.dataset.confirming;

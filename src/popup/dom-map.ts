@@ -1,4 +1,4 @@
-interface PopupElementMap {
+export interface PopupElementMap {
   "accounts-list": HTMLElement;
   "accounts-section-head": HTMLElement;
   "accounts-section-heading": HTMLElement;
@@ -286,13 +286,4 @@ interface PopupElementMap {
   "sip018-signature": HTMLElement;
   "sip018-version": HTMLInputElement;
   "view-sip018": HTMLElement;
-}
-
-interface AdicityQrCode {
-  addData(data: string): void;
-  make(): void;
-  createSvgTag(cellSize: number, margin: number): string;
-}
-interface Window {
-  qrcode?: (typeNumber: number, errorCorrectionLevel: string) => AdicityQrCode;
 }

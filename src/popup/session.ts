@@ -5,8 +5,7 @@ import { storage } from "./storage";
 import { scheduleImportedAddressCollection } from "./address-book";
 import { $ } from "./dom";
 import { clearUnlockPasswordField, showError, showView } from "./ui";
-/** @type {number | null} */
-export let sessionExpiryTimer = null;
+export let sessionExpiryTimer: number | null = null;
 
 // --- Session & Vault Operations ---
 export async function refreshVaultState() {
@@ -19,14 +18,14 @@ export async function refreshVaultState() {
 }
 
 /** @param {string} mnemonic @param {string} password @param {import("../wallet").Network} network @param {string} [walletName] */
-export async function createVault(mnemonic, password, network, walletName) {
+export async function createVault(mnemonic: string, password: string, network: import("../wallet").Network, walletName?: string) {
   await adicityWallet.createVault(mnemonic, password, network, walletName?.trim() || undefined);
   await touchUiSession();
   await refreshVaultState();
 }
 
 /** @param {string} password */
-export async function unlockVault(password) {
+export async function unlockVault(password: string) {
   await adicityWallet.unlockVault(password);
   await touchUiSession();
   await refreshVaultState();
@@ -43,7 +42,7 @@ export async function lockVault() {
 }
 
 /** @param {number | undefined} expiresAt */
-export function scheduleSessionExpiry(expiresAt) {
+export function scheduleSessionExpiry(expiresAt: number | undefined) {
   if (sessionExpiryTimer !== null) {
     clearTimeout(sessionExpiryTimer);
     sessionExpiryTimer = null;

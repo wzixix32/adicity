@@ -66,12 +66,12 @@ export function renderNftCollections() {
 }
 
 /** @param {any} item */
-export function nftFallbackImage(item) {
+export function nftFallbackImage(item: any) {
   return identiconDataUri(item.contract + "::" + item.assetName + "::" + item.tokenId, "circle", 240);
 }
 
 /** @param {unknown} value */
-export function formatNftAttributeValue(value) {
+export function formatNftAttributeValue(value: unknown) {
   if (value === null || value === undefined) return "—";
   if (typeof value === "object") {
     try { return JSON.stringify(value); } catch { return String(value); }
@@ -80,7 +80,7 @@ export function formatNftAttributeValue(value) {
 }
 
 /** @param {HTMLButtonElement | null} button @param {string} label */
-export function resetConfirmButton(button, label) {
+export function resetConfirmButton(button: HTMLButtonElement | null, label: string) {
   if (!button || button.dataset.confirming !== "1") return;
   clearTimeout(Number(button.dataset.confirmTimer));
   delete button.dataset.confirming;
@@ -90,7 +90,7 @@ export function resetConfirmButton(button, label) {
 }
 
 /** @param {string} key */
-export function openNftCollection(key) {
+export function openNftCollection(key: string) {
   const col = findNftCollection(key);
   if (!col) return;
   state.detailNftCollection = key;
@@ -102,7 +102,7 @@ export function openNftCollection(key) {
 }
 
 /** @param {any} col */
-export function renderNftGrid(col) {
+export function renderNftGrid(col: any) {
   const grid = $("nft-grid");
   if (!grid) return;
   grid.textContent = "";
@@ -192,7 +192,7 @@ export function renderNftCollectionDetail() {
 }
 
 /** @param {any} col */
-export async function loadNftCollectionItems(col) {
+export async function loadNftCollectionItems(col: any) {
   if (col.itemsLoading) return;
   const acct = activeAccount();
   const network = activeNetwork();
@@ -201,7 +201,7 @@ export async function loadNftCollectionItems(col) {
   renderNftCollectionDetail();
   try {
     const tokenIds = col.tokenIds || [];
-    const items = await mapLimit(tokenIds, 4, async (tokenId) => {
+    const items = await mapLimit(tokenIds, 4, async (tokenId: string) => {
       try {
         return await adicityNft.getNftInfo(col.contract, col.assetName, tokenId, acct.address, network);
       } catch (err) {
@@ -368,7 +368,7 @@ export function renderNftDetail() {
 }
 
 /** @param {string} collectionKey @param {string} tokenId */
-export function openNftDetail(collectionKey, tokenId) {
+export function openNftDetail(collectionKey: string, tokenId: string) {
   const col = findNftCollection(collectionKey);
   if (!col || !findNftItem(col, tokenId)) return;
   state.detailNft = { collectionKey, tokenId };
@@ -382,7 +382,7 @@ export async function refreshNftDetail() {
   const acct = activeAccount();
   const network = activeNetwork();
   if (!col || !acct) return;
-  const index = (col.items || []).findIndex((/** @type {any} */ item) => item.tokenId === state.detailNft.tokenId);
+  const index = (col.items || []).findIndex((item: any) => item.tokenId === state.detailNft.tokenId);
   if (index < 0) return;
   const button = $("btn-nft-refresh");
   const note = $("nft-detail-note");
@@ -425,7 +425,7 @@ export function renderSendReview() {
 }
 
 /** @param {any} review */
-export function showSendReview(review) {
+export function showSendReview(review: any) {
   state.sendReview = review;
   renderSendReview();
   showError("send-review-error", "");
@@ -456,13 +456,13 @@ export function openNftSend() {
 }
 
 /** @param {string} contract @param {string} assetName */
-export async function saveNftCollection(contract, assetName) {
+export async function saveNftCollection(contract: string, assetName: string) {
   const network = activeNetwork();
   if (!activeAccount()) throw new Error("Account not found");
   const stored = await loadNftCollectionStore();
   const entries = stored[network] || [];
   const key = nftCollectionKey(contract, assetName);
-  const filtered = entries.filter((entry) => {
+  const filtered = entries.filter((entry: any) => {
     const parsed = parseNftCollectionEntry(entry);
     return !(parsed.contract === contract && parsed.assetName === assetName);
   });

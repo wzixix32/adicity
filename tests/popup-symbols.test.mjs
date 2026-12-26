@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
-import { fileURLToPath } from "node:url";
 import { popupSourceFiles } from "./popup-source-files.mjs";
 
 test("popup sources have no unresolved identifiers", () => {
   const program = ts.createProgram({
     rootNames: [
-      fileURLToPath(new URL("../popup-dom.d.ts", import.meta.url)),
       ...popupSourceFiles,
     ],
     options: {

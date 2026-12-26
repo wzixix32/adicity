@@ -1,12 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
-    "strict": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false
+    "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/popup/**/*", "popup-dom.d.ts"]
+  "include": ["src/popup/**/*"]
 }

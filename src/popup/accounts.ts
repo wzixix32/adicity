@@ -20,11 +20,10 @@ export function syncGeneratedMnemonicUi() {
 }
 
 /** @param {string | undefined} mode */
-export function setImportMode(mode) {
+export function setImportMode(mode: string | undefined) {
   state.importMode = mode === "private" ? "private" : "mnemonic";
   const isMnemonic = state.importMode === "mnemonic";
-  /** @type {NodeListOf<HTMLButtonElement>} */
-  const secretTypeButtons = document.querySelectorAll("#add-secret-type .seg-btn");
+  const secretTypeButtons = document.querySelectorAll<HTMLButtonElement>("#add-secret-type .seg-btn");
   secretTypeButtons.forEach((button) => {
     const selected = button.dataset.secretType === state.importMode;
     button.classList.toggle("active", selected);
@@ -46,7 +45,7 @@ export function setImportMode(mode) {
 }
 
 /** @param {boolean} isSetup @param {"mnemonic" | "private"} [mode] */
-export function openAddOrImport(isSetup, mode = "mnemonic") {
+export function openAddOrImport(isSetup: boolean, mode: "mnemonic" | "private" = "mnemonic") {
   state.importSetup = Boolean(isSetup);
   state.importMode = mode;
   state.generatedMnemonic = "";
@@ -96,7 +95,7 @@ export function updateAddAccountPath() {
  * @param {() => void | Promise<void>} onSelect
  * @param {boolean} current
  */
-export function appendListSelectButton(item, content, onSelect, current) {
+export function appendListSelectButton(item: HTMLElement, content: HTMLElement, onSelect: () => void | Promise<void>, current: boolean) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "list-item-main";
@@ -109,7 +108,7 @@ export function appendListSelectButton(item, content, onSelect, current) {
 }
 
 /** @param {HTMLElement} item @param {string} type @param {string} id @param {string} name */
-export function appendRenameButton(item, type, id, name) {
+export function appendRenameButton(item: HTMLElement, type: string, id: string, name: string) {
   const button = document.createElement("button");
   button.className = "item-edit";
   button.type = "button";
@@ -124,7 +123,7 @@ export function appendRenameButton(item, type, id, name) {
 }
 
 /** @param {string} type @param {string} id @param {string} name */
-export function openRenameView(type, id, name) {
+export function openRenameView(type: string, id: string, name: string) {
   state.renameTarget = { type, id };
   $("rename-title").textContent = type === "wallet" ? "Rename wallet" : "Rename account";
   $("rename-name").value = name;

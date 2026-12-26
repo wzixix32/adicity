@@ -31,7 +31,7 @@ export async function init() {
   state.rpcConfig = await adicityRpc.getRpcConfig();
   state.gatewayConfig = await adicityGateways.getGatewayConfig();
   const storedTtl = Number(await storage.getLocal(AUTOLOCK_KEY));
-  if (AUTOLOCK_MINUTES.includes(/** @type {(typeof AUTOLOCK_MINUTES)[number]} */ (storedTtl))) {
+  if (AUTOLOCK_MINUTES.includes(storedTtl as (typeof AUTOLOCK_MINUTES)[number])) {
     state.ttlMinutes = storedTtl;
     $("settings-autolock").value = String(storedTtl);
   }

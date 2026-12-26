@@ -40,7 +40,7 @@ const esmBundles = [
   ["src/popup/storage.ts", "popup-storage-api"],
   ["src/popup/theme.ts", "popup-theme-api"],
   ["src/popup/format.ts", "popup-format-api"],
-  ["src/popup/main.js", "popup"],
+  ["src/popup/main.ts", "popup"],
 ];
 
 const iifeBundles = [

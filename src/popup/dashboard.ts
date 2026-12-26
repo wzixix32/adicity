@@ -32,7 +32,7 @@ export async function fetchBalances() {
    * @param {Promise<T>} task
    * @param {(value: T | null, err: unknown) => void} commit
    */
-  const load = async (task, commit) => {
+  const load = async <T>(task: Promise<T>, commit: (value: T | null, err: unknown) => void) => {
     try {
       const value = await task;
       if (seq !== dashboardFetchSeq) return;
@@ -288,7 +288,7 @@ export function renderActivity() {
     let value = "";
     const nftEvent = Array.isArray(tx.nft_transfers) && tx.nft_transfers.length
       ? tx.nft_transfers[0]
-      : (Array.isArray(tx.events) ? tx.events.find((/** @type {any} */ event) => event.event_type === "nft_transfer") : null);
+      : (Array.isArray(tx.events) ? tx.events.find((event: any) => event.event_type === "nft_transfer") : null);
     const ftTransfer = Array.isArray(tx.ft_transfers) && tx.ft_transfers.length ? tx.ft_transfers[0] : null;
     if (nftEvent) {
       const nftOutgoing = nftEvent.sender === account.address;
@@ -340,12 +340,12 @@ export function renderActivity() {
 }
 
 /** @param {string | null} key */
-export function activeToken(key) {
+export function activeToken(key: string | null) {
   return state.tokens.find((item) => item.key === key);
 }
 
 /** @param {string} key */
-export function openTokenDetail(key) {
+export function openTokenDetail(key: string) {
   if (!activeToken(key)) return;
   state.detailToken = key;
   renderTokenDetail();

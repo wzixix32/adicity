@@ -2,21 +2,17 @@ import * as adicityMetadata from "../metadata";
 import * as adicityImageStore from "../image-store";
 import { IMAGE_FAILURE_TTL_MS, MAX_CACHED_IMAGES } from "../constants";
 import { clearAddFormSecrets, clearSettingsSecrets, clearUnlockPasswordField } from "./ui";
-export const imageLoadTokens = new WeakMap();
+export const imageLoadTokens = new WeakMap<HTMLImageElement, number>();
 
-/** @type {Map<string, { objectUrl: string }>} */
-export const cachedImages = new Map();
+export const cachedImages = new Map<string, { objectUrl: string }>();
 
-/** @type {Map<string, Promise<string>>} */
-export const pendingImages = new Map();
+export const pendingImages = new Map<string, Promise<string>>();
 
-/** @type {Map<string, number>} */
-export const failedImages = new Map();
+export const failedImages = new Map<string, number>();
 
-export const invalidatedImages = new Set();
+export const invalidatedImages = new Set<string>();
 
-/** @type {Set<string>} */
-export const imageObjectUrls = new Set();
+export const imageObjectUrls = new Set<string>();
 
 export let imageTrimScheduled = false;
 
@@ -35,7 +31,7 @@ window.addEventListener("pagehide", () => {
 });
 
 /** @param {...(string | null | undefined)} sources */
-export function invalidateCachedImage(...sources) {
+export function invalidateCachedImage(...sources: ((string | null | undefined))[]) {
   for (const source of sources) {
     if (typeof source !== "string" || !source || source.startsWith("data:")) continue;
     cachedImages.delete(source);
@@ -46,7 +42,7 @@ export function invalidateCachedImage(...sources) {
 }
 
 /** @param {string} objectUrl */
-export function imageObjectUrlInUse(objectUrl) {
+export function imageObjectUrlInUse(objectUrl: string) {
   return Array.from(document.querySelectorAll("img")).some((img) => img.getAttribute("src") === objectUrl);
 }
 
@@ -81,8 +77,7 @@ export async function clearImageCache() {
   await adicityImageStore.clearImageStore();
 }
 
-/** @param {string} source @returns {Promise<string>} */
-export function loadImageObjectUrl(source) {
+export function loadImageObjectUrl(source: string): Promise<string> {
   const cached = cachedImages.get(source);
   if (cached) {
     cachedImages.delete(source);
@@ -97,8 +92,7 @@ export function loadImageObjectUrl(source) {
   if (pending) return pending;
   const noCache = invalidatedImages.delete(source);
   const generation = imageCacheGeneration;
-  /** @type {Promise<string>} */
-  let promise;
+  let promise: Promise<string>;
   const blobPromise = (async () => {
     if (!noCache) {
       try {
@@ -156,7 +150,7 @@ export function loadImageObjectUrl(source) {
 }
 
 /** @param {HTMLImageElement} img @param {string | null} source @param {string} fallback */
-export function setSafeImageSource(img, source, fallback) {
+export function setSafeImageSource(img: HTMLImageElement, source: string | null, fallback: string) {
   const token = (imageLoadTokens.get(img) || 0) + 1;
   imageLoadTokens.set(img, token);
   img.onload = null;

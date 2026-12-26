@@ -9,9 +9,9 @@ import { shortAddress } from "./format";
 import { $ } from "./dom";
 import { activeAccount, activeNetwork, errorMessage, requireInlineConfirm, setButtonBusy, showError, showToast, showView } from "./ui";
 /** @param {string} selectId @param {string} groupId @param {import("../wallet").Network} network */
-export function populateAddressBookSelect(selectId, groupId, network) {
-  const select = /** @type {HTMLSelectElement} */ ($(selectId));
-  const group = /** @type {HTMLElement} */ ($(groupId));
+export function populateAddressBookSelect(selectId: string, groupId: string, network: import("../wallet").Network) {
+  const select = $(selectId) as HTMLSelectElement;
+  const group = $(groupId) as HTMLElement;
   if (!select || !group) return;
   const entries = state.addressBook.filter((entry) => entry.network === network);
   select.textContent = "";
@@ -31,9 +31,9 @@ export function populateAddressBookSelect(selectId, groupId, network) {
 }
 
 /** @param {string} selectId @param {string} recipientId */
-export function bindAddressBookSelect(selectId, recipientId) {
-  const select = /** @type {HTMLSelectElement} */ ($(selectId));
-  const recipient = /** @type {HTMLInputElement} */ ($(recipientId));
+export function bindAddressBookSelect(selectId: string, recipientId: string) {
+  const select = $(selectId) as HTMLSelectElement;
+  const recipient = $(recipientId) as HTMLInputElement;
   select.addEventListener("change", () => {
     if (select.value) {
       recipient.value = select.value;
@@ -57,7 +57,7 @@ export function resetAddressBookForm() {
 }
 
 /** @param {string} primaryFqdn @param {Array<{ fqdn: string }>} names */
-export function sortBnsNames(primaryFqdn, names) {
+export function sortBnsNames(primaryFqdn: string, names: Array<{ fqdn: string }>) {
   return [...names].sort((left, right) => {
     if (left.fqdn === primaryFqdn) return -1;
     if (right.fqdn === primaryFqdn) return 1;
@@ -183,17 +183,16 @@ export async function submitAddressBookEntry() {
 
 // Auto-add each imported private-key account once. Recording account IDs keeps
 // later refreshes from recreating address-book entries that the user removed.
-/**
- * @typedef {Object} ImportedAddressBookState
- * @property {number} version
- * @property {string[]} importedPrivateAccountIds
- */
+export interface ImportedAddressBookState {
+  version: number;
+  importedPrivateAccountIds: string[];
+}
 
 /** @param {unknown} value @returns {ImportedAddressBookState} */
-export function normalizeImportedAddressBookState(value) {
-  const source = value && typeof value === "object" ? /** @type {Record<string, unknown>} */ (value) : {};
+export function normalizeImportedAddressBookState(value: unknown) {
+  const source = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   /** @param {unknown} raw @returns {string[]} */
-  const strings = (raw) => Array.isArray(raw)
+  const strings = (raw: unknown) => Array.isArray(raw)
     ? [...new Set(raw.map((item) => typeof item === "string" ? item.trim() : "").filter(Boolean))]
     : [];
   return {
@@ -213,7 +212,7 @@ export async function readImportedAddressBookState() {
 }
 
 /** @param {ImportedAddressBookState} record */
-export async function saveImportedAddressBookState(record) {
+export async function saveImportedAddressBookState(record: ImportedAddressBookState) {
   try {
     await storage.setLocal(ADDRESS_BOOK_IMPORTED_IDS_KEY, record);
   } catch {
@@ -222,7 +221,7 @@ export async function saveImportedAddressBookState(record) {
 }
 
 /** @param {Array<{ address: string, name?: string }>} candidates */
-export async function rememberAddressBookCandidates(candidates) {
+export async function rememberAddressBookCandidates(candidates: Array<{ address: string, name?: string }>) {
   if (!candidates.length) return true;
   try {
     state.addressBook = await adicityAddressBook.rememberAddressBookEntries(candidates);
