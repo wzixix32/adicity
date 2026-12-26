@@ -185,10 +185,6 @@ function withVaultLock<T>(task: () => Promise<T>): Promise<T> {
   return run();
 }
 
-function withPasswordGuardedVault<T>(task: () => Promise<T>): Promise<T> {
-  return withVaultLock(() => withPasswordAttemptGuard(task));
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
@@ -652,61 +648,6 @@ async function loadVaultWithPassword(password: string): Promise<{
   return { vault, vaultKey, metadataKey };
 }
 
-const PASSWORD_ATTEMPTS_KEY = "adicity.passwordAttempts";
-const MAX_PASSWORD_ATTEMPTS = 5;
-const PASSWORD_ATTEMPT_LOCK_MS = 30_000;
-type PasswordAttemptState = { failures: number; lockedUntil: number };
-
-async function readPasswordAttemptState(): Promise<PasswordAttemptState> {
-  try {
-    const stored = (await browser.storage.local.get(PASSWORD_ATTEMPTS_KEY)) as Record<string, PasswordAttemptState>;
-    const value = stored[PASSWORD_ATTEMPTS_KEY];
-    if (
-      value &&
-      typeof value.failures === "number" &&
-      Number.isFinite(value.failures) &&
-      typeof value.lockedUntil === "number" &&
-      Number.isFinite(value.lockedUntil)
-    ) {
-      return {
-        failures: Math.min(Math.max(Math.trunc(value.failures), 0), MAX_PASSWORD_ATTEMPTS - 1),
-        lockedUntil: Math.max(value.lockedUntil, 0),
-      };
-    }
-  } catch {
-    // Allow password checks to proceed if the throttle state is unreadable.
-  }
-  return { failures: 0, lockedUntil: 0 };
-}
-
-function isInvalidPasswordError(error: unknown): boolean {
-  return error instanceof WalletError && error.code === "INVALID_PASSWORD";
-}
-
-async function withPasswordAttemptGuard<T>(task: () => Promise<T>): Promise<T> {
-  const state = await readPasswordAttemptState();
-  if (state.lockedUntil > Date.now()) {
-    throw new WalletError("VALIDATION_ERROR", "Too many password attempts. Try again later.");
-  }
-  try {
-    const result = await task();
-    if (state.failures || state.lockedUntil) await browser.storage.local.remove(PASSWORD_ATTEMPTS_KEY).catch(() => {});
-    return result;
-  } catch (error) {
-    if (isInvalidPasswordError(error)) {
-      const failures = state.failures + 1;
-      const locked = failures >= MAX_PASSWORD_ATTEMPTS;
-      await browser.storage.local.set({
-        [PASSWORD_ATTEMPTS_KEY]: {
-          failures: locked ? 0 : failures,
-          lockedUntil: locked ? Date.now() + PASSWORD_ATTEMPT_LOCK_MS : 0,
-        },
-      }).catch(() => {});
-    }
-    throw error;
-  }
-}
-
 async function decryptWalletRecord(record: WalletRecord, key: CryptoKey): Promise<string> {
   return decryptSecretWithKey(record, key, walletAad(record.id));
 }
@@ -758,7 +699,7 @@ async function assertVaultPassword(
 
 
 export async function verifyVaultPassword(password: string): Promise<void> {
-  await withPasswordGuardedVault(async () => {
+  await withVaultLock(async () => {
     await loadVaultWithPassword(password);
   });
 }
@@ -869,7 +810,7 @@ export async function unlockVault(
   password: string,
   ttlMs = DEFAULT_SESSION_TTL_MS
 ): Promise<WalletSummary | undefined> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, metadataKey } = await loadVaultWithPassword(password);
     await startSession(metadataKey, ttlMs);
     const activeWallet = activeWalletRecord(vault);
@@ -882,7 +823,7 @@ export async function lockVault(): Promise<void> {
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     assertValidPassword(newPassword);
     const { vault, vaultKey: oldKey, metadataKey } = await loadVaultWithPassword(currentPassword);
 
@@ -917,7 +858,7 @@ export async function addWallet(
   name: string | undefined,
   password: string
 ): Promise<WalletSummary> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const normalized = normalizeMnemonicInput(mnemonic);
 
@@ -968,7 +909,7 @@ export async function selectWallet(walletId: string): Promise<WalletSummary> {
 }
 
 export async function removeWallet(walletId: string, password: string): Promise<WalletSummary | undefined> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, metadataKey } = await loadVaultWithPassword(password);
     const remainingWallets = vault.wallets.filter((w) => w.id !== walletId);
     if (remainingWallets.length === vault.wallets.length) {
@@ -1095,7 +1036,7 @@ function defaultDerivedAccountName(account: number, change: number, addressIndex
 }
 
 export async function addDerivedAccount(path: string, name: string | undefined, password: string): Promise<PublicAccount> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const activeWallet = activeWalletRecord(vault);
     if (!activeWallet) throw new WalletError("NOT_FOUND", "Wallet not found");
@@ -1138,7 +1079,7 @@ export async function importPrivateAccount(
   name: string | undefined,
   password: string
 ): Promise<PublicAccount> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey, metadataKey } = await loadVaultWithPassword(password);
     const privateKey = normalizePrivateKey(privateKeyInput);
     const record = await newPrivateAccountRecord(
@@ -1165,7 +1106,7 @@ export async function importPrivateAccount(
 }
 
 export async function removeAccount(accountId: string, password: string): Promise<void> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, metadataKey } = await loadVaultWithPassword(password);
 
     const privateIndex = vault.privateAccounts.findIndex((account) => account.id === accountId);
@@ -1264,7 +1205,7 @@ export async function setNetwork(network: Network): Promise<PublicAccount[]> {
 }
 
 export async function getSigningCredentials(password: string, accountId?: string): Promise<SigningCredentials> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey: key } = await loadVaultWithPassword(password);
     const activePrivate = activePrivateRecord(vault);
     if (activePrivate) {
@@ -1310,7 +1251,7 @@ export async function getSigningCredentialsForAddress(
   address: string,
   network: Network
 ): Promise<SigningCredentials> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey: key } = await loadVaultWithPassword(password);
 
     const privateAccount = vault.privateAccounts.find(
@@ -1357,7 +1298,7 @@ export async function getSigningCredentialsForAddress(
 }
 
 export async function exportMnemonic(password: string): Promise<string> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey } = await loadVaultWithPassword(password);
     const activeWallet = activeWalletRecord(vault);
     if (!activeWallet) {
@@ -1368,7 +1309,7 @@ export async function exportMnemonic(password: string): Promise<string> {
 }
 
 export async function exportPrivateKey(password: string, accountId?: string): Promise<string> {
-  return withPasswordGuardedVault(async () => {
+  return withVaultLock(async () => {
     const { vault, vaultKey } = await loadVaultWithPassword(password);
     const account = accountId
       ? vault.privateAccounts.find((entry) => entry.id === accountId)

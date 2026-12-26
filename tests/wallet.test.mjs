@@ -352,35 +352,3 @@ test("AAD rejects swapped encrypted wallet records and tampered account metadata
   }
   await assert.rejects(() => wallet.getSigningCredentials(PASSWORD), /Stored account does not match/);
 });
-
-test("repeated wrong password attempts are throttled", async () => {
-  await newMnemonicVault();
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    await assert.rejects(() => wallet.verifyVaultPassword(WRONG), /Incorrect password/);
-  }
-  await assert.rejects(() => wallet.verifyVaultPassword(PASSWORD), /Too many password attempts/);
-  local.data.delete("adicity.passwordAttempts");
-  await wallet.verifyVaultPassword(PASSWORD);
-});
-
-test("password checks across vault operations share the attempt counter", async () => {
-  const { walletId, account } = await newMnemonicVault();
-  await assert.rejects(() => wallet.exportMnemonic(WRONG), /Incorrect password/);
-  await assert.rejects(() => wallet.changePassword(WRONG, NEW_PASSWORD), /Incorrect password/);
-  await assert.rejects(() => wallet.addWallet(wallet.newMnemonic(), "testnet", "Another", WRONG), /Incorrect password/);
-  await assert.rejects(() => wallet.removeAccount(account.id, WRONG), /Incorrect password/);
-  await assert.rejects(() => wallet.removeWallet(walletId, WRONG), /Incorrect password/);
-  await assert.rejects(() => wallet.unlockVault(PASSWORD), /Too many password attempts/);
-});
-
-test("concurrent wrong password attempts are counted atomically", async () => {
-  await newMnemonicVault();
-  const results = await Promise.allSettled(
-    Array.from({ length: 6 }, () => wallet.verifyVaultPassword(WRONG))
-  );
-  const messages = results.map((result) =>
-    result.status === "rejected" ? String(result.reason instanceof Error ? result.reason.message : result.reason) : ""
-  );
-  assert.equal(messages.filter((message) => /Incorrect password/.test(message)).length, 5);
-  assert.equal(messages.filter((message) => /Too many password attempts/.test(message)).length, 1);
-});

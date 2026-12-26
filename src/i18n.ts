@@ -388,7 +388,6 @@ const ZH: Record<string, string> = {
   "Unknown message": "未知消息",
   "User rejected the request": "用戶已拒絕請求",
   "Password is required": "需要密碼",
-  "Too many password attempts. Try again later.": "密碼嘗試次數過多，請稍後再試。",
   "Post-condition check failure": "後置條件檢查失敗",
   "Missing approval id": "缺少批准請求 ID",
   "Missing approval preview": "缺少批准預覽",
