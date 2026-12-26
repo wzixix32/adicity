@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readPopupSources } from "./popup-source-files.mjs";
 
-const source = readFileSync(new URL("../popup.js", import.meta.url), "utf8");
+const source = readPopupSources();
 const groups = [
   ["Wallet", "wallet-api.js"],
   ["Metadata", "metadata-api.js"],

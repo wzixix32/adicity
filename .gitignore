@@ -11,6 +11,7 @@ approval.js
 content.js
 inpage.js
 clarity-simulation-worker.js
+popup.js
 *-api.js
 
 # Local test material

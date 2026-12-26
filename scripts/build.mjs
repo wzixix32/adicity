@@ -40,6 +40,7 @@ const esmBundles = [
   ["src/popup/storage.ts", "popup-storage-api"],
   ["src/popup/theme.ts", "popup-theme-api"],
   ["src/popup/format.ts", "popup-format-api"],
+  ["src/popup/main.js", "popup"],
 ];
 
 const iifeBundles = [
@@ -75,15 +76,6 @@ await Promise.all(iifeBundles.map(([entry, outfile]) => build({
   banner: { js: browserCompatBanner },
   logLevel: "info",
 })));
-
-// Validate the popup bundle before staging.
-await build({
-  entryPoints: ["popup.js"],
-  bundle: true,
-  write: false,
-  format: "esm",
-  logLevel: "silent",
-});
 
 const commonFiles = [
   "approval.html",

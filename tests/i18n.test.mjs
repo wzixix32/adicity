@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { readPopupSources } from "./popup-source-files.mjs";
 
 const dictionarySource = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
 const dictionary = new Map();
@@ -61,7 +62,7 @@ for (const label of [...staticLabels].sort()) {
 
 test("literal UI labels used by scripts have Chinese translations", () => {
   const sources = [
-    readFileSync(new URL("../popup.js", import.meta.url), "utf8"),
+    readPopupSources(),
     readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8"),
   ];
   const patterns = [
@@ -89,7 +90,6 @@ test("password copy refers to the shared unlock password, not individual wallets
     "src/background.ts",
     "src/approval.ts",
     "popup.html",
-    "popup.js",
     "README.md",
   ];
   for (const file of files) {
@@ -97,4 +97,5 @@ test("password copy refers to the shared unlock password, not individual wallets
     assert.doesNotMatch(source, /wallet[ -]?password/i, `${file} still uses wallet-scoped password wording`);
     assert.doesNotMatch(source, /錢包密碼/, `${file} still uses wallet-scoped password wording`);
   }
+  assert.doesNotMatch(readPopupSources(), /wallet[ -]?password|錢包密碼/i, "src/popup still uses wallet-scoped password wording");
 });

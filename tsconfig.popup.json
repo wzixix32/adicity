@@ -8,5 +8,5 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["popup.js", "popup-dom.d.ts"]
+  "include": ["src/popup/**/*", "popup-dom.d.ts"]
 }

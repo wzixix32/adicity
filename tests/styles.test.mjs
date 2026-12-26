@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { buildPalette, ICON_ANCHORS } from "../scripts/palette.mjs";
+import { readPopupSources } from "./popup-source-files.mjs";
 
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const rootBlock = css.match(/:root\s*\{([\s\S]*?)\}/);
@@ -206,7 +207,7 @@ test("password and private-key inputs use masked text fields instead of native p
   const approvalCss = readFileSync(new URL("../approval.css", import.meta.url), "utf8");
   const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
   const approvalSource = readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8");
-  const popupJs = readFileSync(new URL("../popup.js", import.meta.url), "utf8");
+  const popupJs = readPopupSources();
 
   for (const [name, source] of [["popup.html", popupHtml], ["src/approval.ts", approvalSource]]) {
     assert.doesNotMatch(source, /type=["']password["']/, `${name} still has a native password input`);
@@ -216,7 +217,7 @@ test("password and private-key inputs use masked text fields instead of native p
       `${name} still opts into password-manager handling`
     );
   }
-  assert.doesNotMatch(popupJs, /\.type\s*=\s*["']password["']/, "popup.js must not switch inputs into native password mode");
+  assert.doesNotMatch(popupJs, /\.type\s*=\s*["']password["']/, "popup sources must not switch inputs into native password mode");
 
   const popupSecretIds = [
     "unlock-password",

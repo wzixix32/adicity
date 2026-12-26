@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
+import { popupSourceFiles } from "./popup-source-files.mjs";
 
-test("popup.js has no unresolved identifiers", () => {
+test("popup sources have no unresolved identifiers", () => {
   const program = ts.createProgram({
     rootNames: [
       fileURLToPath(new URL("../popup-dom.d.ts", import.meta.url)),
-      fileURLToPath(new URL("../popup.js", import.meta.url)),
+      ...popupSourceFiles,
     ],
     options: {
       allowJs: true,
@@ -30,7 +31,7 @@ test("popup.js has no unresolved identifiers", () => {
     const position = file && diagnostic.start !== undefined
       ? file.getLineAndCharacterOfPosition(diagnostic.start)
       : null;
-    return `${file?.fileName || "popup.js"}:${position ? position.line + 1 : "?"} TS${diagnostic.code}`;
+    return `${file?.fileName || "popup source"}:${position ? position.line + 1 : "?"} TS${diagnostic.code}`;
   });
   assert.deepEqual(messages, []);
 });
