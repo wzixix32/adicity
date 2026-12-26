@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { argon2TestPlugin } from "./argon2-test-stub.mjs";
 
 function memoryArea() {
   const data = new Map();
@@ -29,8 +30,8 @@ globalThis.browser = { storage: { local, session } };
 const directory = mkdtempSync(join(tmpdir(), "adicity-sip018-test-"));
 const walletFile = join(directory, "wallet.cjs");
 const sip018File = join(directory, "sip018.cjs");
-await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile: walletFile, logLevel: "silent" });
-await build({ entryPoints: ["src/sip018.ts"], bundle: true, format: "cjs", platform: "node", outfile: sip018File, logLevel: "silent" });
+await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile: walletFile, logLevel: "silent", plugins: [argon2TestPlugin()] });
+await build({ entryPoints: ["src/sip018.ts"], bundle: true, format: "cjs", platform: "node", outfile: sip018File, logLevel: "silent", plugins: [argon2TestPlugin()] });
 const wallet = createRequire(import.meta.url)(walletFile);
 const sip018 = createRequire(import.meta.url)(sip018File);
 after(() => rmSync(directory, { recursive: true, force: true }));

@@ -157,6 +157,12 @@ window.addEventListener("pagehide", () => {
   pendingImages.clear();
   failedImages.clear();
   invalidatedImages.clear();
+  clearUnlockPasswordField();
+  clearAddFormSecrets();
+  clearSettingsSecrets();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") clearRevealedSecrets();
 });
 
 /** @param {...(string | null | undefined)} sources */
@@ -475,6 +481,9 @@ const $ = (id) => /** @type {any} */ (document.getElementById(id));
 
 let settingsSecretEpoch = 0;
 /** @type {number | null} */
+let revealedSecretsTimer = null;
+const REVEALED_SECRET_TTL_MS = 60_000;
+/** @type {number | null} */
 let sessionExpiryTimer = null;
 
 /** @param {Array<{ address: string; network: import("./wallet-api").Network }>} accounts */
@@ -498,17 +507,36 @@ function clearUnlockPasswordField() {
 
 function clearAddFormSecrets() {
   state.generatedMnemonic = "";
-  for (const id of ["add-wallet-mnemonic", "add-wallet-private-key", "add-password", "add-password-confirm"]) {
+  for (const id of ["add-wallet-mnemonic", "add-wallet-private-key"]) {
     const field = /** @type {HTMLInputElement} */ ($(id));
     if (field) field.value = "";
   }
+  clearAddPasswordFields();
   const saved = $("add-saved-mnemonic");
   if (saved) saved.checked = false;
   const savedRow = $("add-saved-mnemonic-row");
   if (savedRow) savedRow.classList.add("hidden");
 }
 
+function clearAddPasswordFields() {
+  for (const id of ["add-password", "add-password-confirm"]) {
+    const field = /** @type {HTMLInputElement} */ ($(id));
+    if (field) field.value = "";
+  }
+}
+
+function clearPasswordChangeFields() {
+  for (const id of ["chg-old-pw", "chg-new-pw"]) {
+    const field = /** @type {HTMLInputElement} */ ($(id));
+    if (field) field.value = "";
+  }
+}
+
 function clearRevealedSecrets() {
+  if (revealedSecretsTimer !== null) {
+    window.clearTimeout(revealedSecretsTimer);
+    revealedSecretsTimer = null;
+  }
   settingsSecretEpoch += 1;
   const mnemonic = $("revealed-mnemonic-box");
   if (mnemonic) {
@@ -526,6 +554,14 @@ function clearRevealedSecrets() {
   }
 }
 
+function scheduleRevealedSecretsClear() {
+  if (revealedSecretsTimer !== null) window.clearTimeout(revealedSecretsTimer);
+  revealedSecretsTimer = window.setTimeout(() => {
+    revealedSecretsTimer = null;
+    clearRevealedSecrets();
+  }, REVEALED_SECRET_TTL_MS);
+}
+
 /** @param {unknown} error @returns {string} */
 function errorMessage(error) {
   if (error instanceof Error) return error.message;
@@ -538,10 +574,11 @@ function errorMessage(error) {
 
 function clearSettingsSecrets() {
   clearRevealedSecrets();
-  for (const id of ["reveal-pw", "reveal-private-pw", "chg-old-pw", "chg-new-pw"]) {
+  for (const id of ["reveal-pw", "reveal-private-pw"]) {
     const field = /** @type {HTMLInputElement} */ ($(id));
     if (field) field.value = "";
   }
+  clearPasswordChangeFields();
 }
 
 /** @returns {Promise<string | null>} */
@@ -3178,6 +3215,9 @@ function bindEvents() {
   $("btn-add-wallet-submit").addEventListener("click", async () => {
     showError("add-wallet-error", "");
     const isMnemonic = state.importMode === "mnemonic";
+    const password = $("add-password").value;
+    const passwordConfirm = $("add-password-confirm").value;
+    clearAddPasswordFields();
     const phrase = isMnemonic
       ? $("add-wallet-mnemonic").value.trim()
       : $("add-wallet-private-key").value.trim();
@@ -3190,8 +3230,6 @@ function bindEvents() {
       showError("add-wallet-error", "Please confirm you backed up your recovery phrase");
       return;
     }
-    const password = $("add-password").value;
-    const passwordConfirm = $("add-password-confirm").value;
     if (state.importSetup) {
       if (password !== passwordConfirm) {
         showError("add-wallet-error", "Passwords do not match");
@@ -3786,6 +3824,7 @@ function bindEvents() {
       $("revealed-mnemonic-box").classList.remove("hidden");
       $("revealed-path-box").textContent = path;
       $("revealed-path-wrap").classList.toggle("hidden", !path);
+      scheduleRevealedSecretsClear();
     } catch (err) {
       if (epoch === settingsSecretEpoch) showError("settings-error", errorMessage(err) || "Incorrect password");
     } finally {
@@ -3804,6 +3843,7 @@ function bindEvents() {
       if (epoch !== settingsSecretEpoch || !$("view-settings").classList.contains("active")) return;
       $("revealed-private-box").textContent = privateKey;
       $("revealed-private-box").classList.remove("hidden");
+      scheduleRevealedSecretsClear();
     } catch (err) {
       if (epoch === settingsSecretEpoch) showError("settings-error", errorMessage(err) || "Incorrect password");
     } finally {
@@ -3814,6 +3854,7 @@ function bindEvents() {
     showError("settings-error", "");
     const oldPw = $("chg-old-pw").value;
     const newPw = $("chg-new-pw").value;
+    clearPasswordChangeFields();
     if (newPw.length < MIN_PASSWORD_LENGTH) {
       showError("settings-error", tr("New password must be at least {n} characters", { n: MIN_PASSWORD_LENGTH }));
       return;
@@ -3823,8 +3864,6 @@ function bindEvents() {
     try {
       await adicityWallet.changePassword(oldPw, newPw);
       await refreshVaultState();
-      $("chg-old-pw").value = "";
-      $("chg-new-pw").value = "";
       showToast("Password updated");
       if (!state.unlocked) showView("view-unlock");
     } catch (err) {

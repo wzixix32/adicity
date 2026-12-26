@@ -4,6 +4,7 @@ import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { HDKey } from "@scure/bip32";
 import { base58check } from "@scure/base";
+import { argon2idAsync } from "@noble/hashes/argon2";
 import { sha256 } from "@noble/hashes/sha256";
 import { generateSecretKey } from "@stacks/wallet-sdk";
 import {
@@ -14,7 +15,7 @@ import {
 } from "@stacks/transactions";
 
 export type Network = "mainnet" | "testnet";
-export const VAULT_VERSION = 2;
+export const VAULT_VERSION = 3;
 
 export type WalletErrorCode =
   | "NOT_INITIALIZED"
@@ -75,9 +76,11 @@ export interface PrivateAccountRecord {
 }
 
 interface VaultKdf {
-  algorithm: "PBKDF2-SHA256";
+  algorithm: "Argon2id";
   salt: string;
+  memoryKiB: number;
   iterations: number;
+  parallelism: number;
 }
 
 interface EncryptedPayload {
@@ -151,7 +154,16 @@ function asCryptoBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 const DEFAULT_PATH = "m/44'/5757'/0'/0/0";
-const PBKDF2_ITERATIONS = 600_000;
+// v3 KDF baseline. Records weaker than this are rejected; stronger parameters
+// remain readable, so a future cost increase does not require a format bump.
+const ARGON2_MEMORY_KIB = 64 * 1024;
+const ARGON2_ITERATIONS = 3;
+const ARGON2_PARALLELISM = 1;
+const KDF_SALT_BYTES = 16;
+const KDF_KEY_BYTES = 32;
+const MAX_KDF_MEMORY_KIB = 512 * 1024;
+const MAX_KDF_ITERATIONS = 10;
+const MAX_KDF_PARALLELISM = 4;
 const VALID_MNEMONIC_WORD_COUNTS = new Set([12, 15, 18, 21, 24]);
 
 const vaultStore = createStorageKey<EncryptedVaultRecord>("adicity.vault", "local");
@@ -223,25 +235,40 @@ function assertValidPassword(password: string): void {
   }
 }
 
-async function derivePasswordKey(
-  password: string,
-  salt: Uint8Array,
-  iterations = PBKDF2_ITERATIONS
-): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveKey"]
-  );
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: asCryptoBytes(salt), iterations, hash: "SHA-256" },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"]
-  );
+function newVaultKdf(): VaultKdf {
+  return {
+    algorithm: "Argon2id",
+    salt: bytesToBase64(crypto.getRandomValues(new Uint8Array(KDF_SALT_BYTES))),
+    memoryKiB: ARGON2_MEMORY_KIB,
+    iterations: ARGON2_ITERATIONS,
+    parallelism: ARGON2_PARALLELISM,
+  };
+}
+
+async function derivePasswordKey(password: string, kdf: VaultKdf): Promise<CryptoKey> {
+  if (!isKdf(kdf)) throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
+  const salt = base64ToBytes(kdf.salt);
+  const passwordBytes = enc.encode(password);
+  let keyBytes: Uint8Array | undefined;
+  try {
+    keyBytes = await argon2idAsync(passwordBytes, salt, {
+      m: kdf.memoryKiB,
+      t: kdf.iterations,
+      p: kdf.parallelism,
+      dkLen: KDF_KEY_BYTES,
+    });
+    return await crypto.subtle.importKey(
+      "raw",
+      asCryptoBytes(keyBytes),
+      { name: "AES-GCM" },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  } finally {
+    passwordBytes.fill(0);
+    salt.fill(0);
+    if (keyBytes) keyBytes.fill(0);
+  }
 }
 
 function assertPathNumber(value: number, label: string): void {
@@ -322,15 +349,15 @@ function accountMetaFromPrivateKey(
 }
 
 function walletAad(walletId: string): string {
-  return `adicity:v1:wallet:${walletId}`;
+  return `adicity:v3:wallet:${walletId}`;
 }
 
 function privateAccountAad(accountId: string): string {
-  return `adicity:v1:private:${accountId}`;
+  return `adicity:v3:private:${accountId}`;
 }
 
-const WRAPPED_METADATA_KEY_AAD = "adicity:v2:metadata-key";
-const METADATA_AAD = "adicity:v2:metadata";
+const WRAPPED_METADATA_KEY_AAD = "adicity:v3:metadata-key";
+const METADATA_AAD = "adicity:v3:metadata";
 
 async function encryptSecretWithKey(
   secret: string,
@@ -367,9 +394,20 @@ function isKdf(value: unknown): value is VaultKdf {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   return (
-    record.algorithm === "PBKDF2-SHA256" &&
+    record.algorithm === "Argon2id" &&
     typeof record.salt === "string" &&
-    typeof record.iterations === "number"
+    typeof record.memoryKiB === "number" &&
+    Number.isInteger(record.memoryKiB) &&
+    record.memoryKiB >= ARGON2_MEMORY_KIB &&
+    record.memoryKiB <= MAX_KDF_MEMORY_KIB &&
+    typeof record.iterations === "number" &&
+    Number.isInteger(record.iterations) &&
+    record.iterations >= ARGON2_ITERATIONS &&
+    record.iterations <= MAX_KDF_ITERATIONS &&
+    typeof record.parallelism === "number" &&
+    Number.isInteger(record.parallelism) &&
+    record.parallelism >= 1 &&
+    record.parallelism <= MAX_KDF_PARALLELISM
   );
 }
 
@@ -692,7 +730,7 @@ async function updateActiveWallet(
 }
 
 async function vaultKeyForPassword(vault: { kdf: StoredVault["kdf"] }, password: string): Promise<CryptoKey> {
-  return derivePasswordKey(password, base64ToBytes(vault.kdf.salt), vault.kdf.iterations);
+  return derivePasswordKey(password, vault.kdf);
 }
 
 async function assertVaultPassword(
@@ -718,6 +756,7 @@ async function assertVaultPassword(
   throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
 }
 
+
 export async function verifyVaultPassword(password: string): Promise<void> {
   await withPasswordGuardedVault(async () => {
     await loadVaultWithPassword(password);
@@ -731,6 +770,15 @@ export async function touchSession(ttlMs = DEFAULT_SESSION_TTL_MS): Promise<numb
   return expiresAt;
 }
 
+async function assertVaultCreationAllowed(): Promise<void> {
+  const record = await vaultStore.get();
+  if (record === undefined) return;
+  if (!isEncryptedVaultRecord(record)) {
+    throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
+  }
+  throw new WalletError("VALIDATION_ERROR", "A vault already exists");
+}
+
 export async function createVault(
   mnemonic: string,
   password: string,
@@ -738,6 +786,7 @@ export async function createVault(
   walletName = "Wallet 1"
 ): Promise<WalletSummary> {
   return withVaultLock(async () => {
+    await assertVaultCreationAllowed();
     const normalized = normalizeMnemonicInput(mnemonic);
     assertValidPassword(password);
 
@@ -752,8 +801,8 @@ export async function createVault(
       addressIndex: 0,
     });
 
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await derivePasswordKey(password, salt, PBKDF2_ITERATIONS);
+    const kdf = newVaultKdf();
+    const key = await derivePasswordKey(password, kdf);
     const id = `wallet-${crypto.randomUUID()}`;
     const encrypted = await encryptSecretWithKey(normalized, key, walletAad(id));
 
@@ -769,11 +818,7 @@ export async function createVault(
 
     const vault: StoredVault = {
       version: VAULT_VERSION,
-      kdf: {
-        algorithm: "PBKDF2-SHA256",
-        salt: bytesToBase64(salt),
-        iterations: PBKDF2_ITERATIONS,
-      },
+      kdf,
       wallets: [record],
       privateAccounts: [],
       activeWalletId: record.id,
@@ -794,10 +839,11 @@ export async function createVaultFromPrivateKey(
   accountName?: string
 ): Promise<PublicAccount> {
   return withVaultLock(async () => {
+    await assertVaultCreationAllowed();
     assertValidPassword(password);
     const privateKey = normalizePrivateKey(privateKeyInput);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await derivePasswordKey(password, salt, PBKDF2_ITERATIONS);
+    const kdf = newVaultKdf();
+    const key = await derivePasswordKey(password, kdf);
     const record = await newPrivateAccountRecord(
       privateKey,
       network,
@@ -806,11 +852,7 @@ export async function createVaultFromPrivateKey(
     );
     const vault: StoredVault = {
       version: VAULT_VERSION,
-      kdf: {
-        algorithm: "PBKDF2-SHA256",
-        salt: bytesToBase64(salt),
-        iterations: PBKDF2_ITERATIONS,
-      },
+      kdf,
       wallets: [],
       privateAccounts: [record],
       activeWalletId: null,
@@ -844,8 +886,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
     assertValidPassword(newPassword);
     const { vault, vaultKey: oldKey, metadataKey } = await loadVaultWithPassword(currentPassword);
 
-    const newSalt = crypto.getRandomValues(new Uint8Array(16));
-    const newKey = await derivePasswordKey(newPassword, newSalt, PBKDF2_ITERATIONS);
+    const newKdf = newVaultKdf();
+    const newKey = await derivePasswordKey(newPassword, newKdf);
 
     const updatedWallets: WalletRecord[] = [];
     for (const wallet of vault.wallets) {
@@ -860,11 +902,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
     const nextVault: StoredVault = {
       ...vault,
-      kdf: {
-        algorithm: "PBKDF2-SHA256",
-        salt: bytesToBase64(newSalt),
-        iterations: PBKDF2_ITERATIONS,
-      },
+      kdf: newKdf,
       wallets: updatedWallets,
       privateAccounts: updatedPrivateAccounts,
     };
@@ -1015,7 +1053,10 @@ export async function getActiveAccount(): Promise<PublicAccount | undefined> {
 
 export async function hasVault(): Promise<boolean> {
   const record = await vaultStore.get();
-  return isEncryptedVaultRecord(record);
+  // Presence, not readability: malformed or unsupported records still count as
+  // a vault, so onboarding, creation, and import cannot replace them. Any
+  // migration path must branch on record.version explicitly.
+  return record !== undefined;
 }
 
 export async function getVaultView(): Promise<StoredVault | undefined> {

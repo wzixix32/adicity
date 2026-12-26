@@ -20,7 +20,7 @@ import {
   parseUintClarityValue,
 } from "./tx";
 import { hashMessage } from "@stacks/encryption";
-import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, hasVault, verifyVaultPassword, type PublicAccount, type SigningCredentials } from "./wallet";
+import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, hasVault, type PublicAccount, type SigningCredentials } from "./wallet";
 import { getStacksNetwork } from "./rpc";
 import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
 import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
@@ -56,7 +56,6 @@ type ApprovalOverrides = {
   fee?: string;
   nonce?: string;
   feePriority?: "low" | "standard" | "high";
-  password?: string;
 };
 type ApprovalContext = {
   account: PublicAccount;
@@ -65,6 +64,7 @@ type ApprovalContext = {
 type ApprovalResult = {
   overrides: ApprovalOverrides;
   context: ApprovalContext;
+  credentials?: SigningCredentials;
 };
 type PendingApproval = {
   method: string;
@@ -226,6 +226,11 @@ async function credentialsFor(requested: unknown, password: unknown, context: Ap
   return getSigningCredentialsForAddress(password, context.account.address, context.account.network);
 }
 
+function approvedCredentials(credentials: SigningCredentials | undefined): SigningCredentials {
+  if (!credentials) throw new Error("Password is required");
+  return credentials;
+}
+
 async function withNonceForSend<T>(
   params: any,
   account: SigningCredentials,
@@ -244,8 +249,8 @@ async function rememberOutgoingRecipient(recipient: unknown): Promise<void> {
   }
 }
 
-async function deployContract(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function deployContract(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   if (!params.name || !params.clarityCode) throw new Error("Contract name and code are required");
   if (!isValidContractName(String(params.name))) throw new Error("Invalid contract name");
@@ -267,8 +272,8 @@ async function deployContract(params: any, context: ApprovalContext) {
 }
 
 
-async function transferSip9Nft(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function transferSip9Nft(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   const { contract, assetName } = parseNftAssetIdentifier(params.asset);
   const { address: contractAddress, name: contractName } = parseContract(contract, account.network);
@@ -301,8 +306,8 @@ async function transferSip9Nft(params: any, context: ApprovalContext) {
   });
 }
 
-async function sendStx(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function sendStx(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
   const amount = BigInt(params.amount);
@@ -327,8 +332,8 @@ async function sendStx(params: any, context: ApprovalContext) {
   });
 }
 
-async function sendSip10(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function sendSip10(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   const asset = String(params.asset);
   const [contractPart, assetName] = asset.split("::");
@@ -360,8 +365,8 @@ async function sendSip10(params: any, context: ApprovalContext) {
   });
 }
 
-async function callContract(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function callContract(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   const { address: contractAddress, name: contractName } = parseContract(String(params.contract), account.network);
   const args = (params.functionArgs || []).map((hex: string) => deserializeCV(hex));
@@ -388,16 +393,16 @@ async function callContract(params: any, context: ApprovalContext) {
   });
 }
 
-async function signHash(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function signHash(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const hash = String(params.hash || "").replace(/^0x/, "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Hash must be 32 bytes of hexadecimal");
   const signature = signMessageHashRsv({ messageHash: hash, privateKey: account.privateKey });
   return { signature, publicKey: account.publicKey };
 }
 
-async function signMessage(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function signMessage(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   if (params.messageType === "structured") {
     if (!params.domain || !params.message) throw new Error("Structured message and domain are required");
     const signature = signStructuredData({
@@ -414,8 +419,8 @@ async function signMessage(params: any, context: ApprovalContext) {
   return { signature, publicKey: account.publicKey };
 }
 
-async function signTx(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function signTx(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const raw = params.transaction || params.txHex;
   if (!raw) throw new Error("Missing transaction");
   const tx = deserializeTransaction(raw);
@@ -433,8 +438,8 @@ async function signTx(params: any, context: ApprovalContext) {
   return result;
 }
 
-async function sponsorTx(params: any, context: ApprovalContext) {
-  const account = await credentialsFor(params.network, params.password, context);
+async function sponsorTx(params: any, credentials: SigningCredentials | undefined) {
+  const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
   const raw = readSponsorTransactionHex(params, account.network);
   const tx = deserializeTransaction(raw);
@@ -496,6 +501,7 @@ async function handleProvider(method: string, params: any, origin = "") {
   if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) throw new Error(`Unsupported method: ${method}`);
 
   let context = await approvalContextOrUndefined();
+  let signingCredentials: SigningCredentials | undefined;
   if (!context && !(await hasVault())) throw new Error("No active account");
   if (APPROVAL_METHODS.has(method)) {
     if (context && !(await hasConnectedSitePermission(origin, context.account))) {
@@ -503,6 +509,7 @@ async function handleProvider(method: string, params: any, origin = "") {
     }
     const approval = await requestApproval(method, params, origin, context);
     context = approval.context;
+    signingCredentials = approval.credentials;
     const overrides = approval.overrides;
     params = { ...params, ...overrides };
     if (overrides.feePriority && !overrides.fee) delete params.fee;
@@ -530,25 +537,25 @@ async function handleProvider(method: string, params: any, origin = "") {
       return method === "getAddresses" ? { addresses } : addresses;
     }
     case "stx_transferStx":
-      return sendStx(params, context);
+      return sendStx(params, signingCredentials);
     case "stx_transferSip10Ft":
-      return sendSip10(params, context);
+      return sendSip10(params, signingCredentials);
     case "stx_transferSip9Nft":
-      return transferSip9Nft(params, context);
+      return transferSip9Nft(params, signingCredentials);
     case "stx_callContract":
-      return callContract(params, context);
+      return callContract(params, signingCredentials);
     case "stx_signMessage":
-      return signMessage(params, context);
+      return signMessage(params, signingCredentials);
     case "stx_deployContract":
-      return deployContract(params, context);
+      return deployContract(params, signingCredentials);
     case "stx_signStructuredMessage":
-      return signMessage({ ...params, messageType: "structured" }, context);
+      return signMessage({ ...params, messageType: "structured" }, signingCredentials);
     case "stx_signHash":
-      return signHash(params, context);
+      return signHash(params, signingCredentials);
     case "stx_signTransaction":
-      return signTx(params, context);
+      return signTx(params, signingCredentials);
     case "stx_sponsorTransaction":
-      return sponsorTx(params, context);
+      return sponsorTx(params, signingCredentials);
     default:
       throw new Error(`Unsupported method: ${method}`);
   }
@@ -616,17 +623,20 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
           throw error;
         }
         const overrides: ApprovalOverrides = {};
+        let credentials: SigningCredentials | undefined;
         if (message.fee !== undefined && message.fee !== null && message.fee !== "") overrides.fee = String(message.fee);
         if (message.nonce !== undefined && message.nonce !== null && message.nonce !== "") overrides.nonce = String(message.nonce);
         if (["low", "standard", "high"].includes(message.feePriority)) overrides.feePriority = message.feePriority;
         if (APPROVAL_METHODS.has(pending.method)) {
           const password = typeof message.password === "string" ? message.password : "";
           if (!password) throw new Error("Password is required");
-          await verifyVaultPassword(password);
-          overrides.password = password;
+          // Verify the password and derive the approved account's signing
+          // credentials once. The handler reuses these credentials, so the
+          // approved password never enters the provider params or pending request.
+          credentials = await credentialsFor(pending.params.network, password, context);
         }
         pendingApprovals.delete(message.id);
-        pending.resolve({ overrides, context });
+        pending.resolve({ overrides, context, credentials });
         sendResponse({ ok: true });
         return;
       }

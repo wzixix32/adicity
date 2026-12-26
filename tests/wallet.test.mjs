@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { getAddressFromPrivateKey } from "@stacks/transactions";
 import { base58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha256";
+import { argon2TestPlugin } from "./argon2-test-stub.mjs";
 
 function memoryArea() {
   const data = new Map();
@@ -35,7 +36,7 @@ globalThis.browser = { storage: { local, session } };
 
 const directory = mkdtempSync(join(tmpdir(), "adicity-wallet-test-"));
 const outfile = join(directory, "wallet.cjs");
-await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile, logLevel: "silent" });
+await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile, logLevel: "silent", plugins: [argon2TestPlugin()] });
 const wallet = createRequire(import.meta.url)(outfile);
 after(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -73,7 +74,7 @@ async function newMnemonicVault() {
 
 const metadataEncoder = new TextEncoder();
 const metadataDecoder = new TextDecoder();
-const METADATA_AAD = "adicity:v2:metadata";
+const METADATA_AAD = "adicity:v3:metadata";
 
 function bytesToBase64(bytes) {
   return Buffer.from(bytes).toString("base64");
@@ -122,7 +123,11 @@ async function writeEncryptedMetadata(envelope, key, payload) {
 
 test("vault unlock stores only the session expiry and metadata key, never seed or vault key", async () => {
   const { phrase, account } = await newMnemonicVault();
-  assert.equal(storedVault().version, 2);
+  assert.equal(storedVault().version, 3);
+  assert.equal(storedVault().kdf.algorithm, "Argon2id");
+  assert.equal(storedVault().kdf.memoryKiB, 64 * 1024);
+  assert.equal(storedVault().kdf.iterations, 3);
+  assert.equal(storedVault().kdf.parallelism, 1);
   assert.equal(storedVault().wallets, undefined);
   assert.ok(!JSON.stringify(storedVault()).includes(account.address));
   assert.deepEqual([...session.data.keys()].sort(), ["adicity.session.expiresAt", "adicity.session.metadataKey"].sort());
@@ -133,6 +138,37 @@ test("vault unlock stores only the session expiry and metadata key, never seed o
   assert.deepEqual([...session.data.keys()].sort(), ["adicity.session.expiresAt", "adicity.session.metadataKey"].sort());
   await wallet.lockVault();
   await assert.rejects(() => wallet.unlockVault(WRONG), /Incorrect password/);
+});
+
+test("v3 refuses weakened Argon2id parameters", async () => {
+  await newMnemonicVault();
+  const envelope = structuredClone(storedVault());
+  envelope.kdf.iterations = 2;
+  local.data.set("adicity.vault", envelope);
+  assert.equal(await wallet.hasVault(), true);
+  await assert.rejects(() => wallet.unlockVault(PASSWORD), /Unsupported vault format/);
+  assert.deepEqual(storedVault(), envelope);
+  await resetStorage();
+});
+
+test("creating over an existing vault never replaces it", async () => {
+  await newMnemonicVault();
+  const before = structuredClone(storedVault());
+  await assert.rejects(() => wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet"), /A vault already exists/);
+  await assert.rejects(() => wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet"), /A vault already exists/);
+  assert.deepEqual(storedVault(), before);
+});
+
+test("unsupported stored vaults are never treated as absent", async () => {
+  await resetStorage();
+  const existing = { version: 2, kdf: { algorithm: "PBKDF2-SHA256", salt: "c2FsdA==", iterations: 600000 } };
+  local.data.set("adicity.vault", structuredClone(existing));
+  assert.equal(await wallet.hasVault(), true);
+  await assert.rejects(() => wallet.unlockVault(PASSWORD), /Unsupported vault format/);
+  await assert.rejects(() => wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet"), /Unsupported vault format/);
+  await assert.rejects(() => wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet"), /Unsupported vault format/);
+  assert.deepEqual(local.data.get("adicity.vault"), existing);
+  await resetStorage();
 });
 
 test("signing uses the active context and requires the password", async () => {

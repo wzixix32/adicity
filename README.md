@@ -2,10 +2,6 @@
 
 Adicity is a browser wallet extension for Stacks, available for Chromium and Firefox. It supports mnemonic wallets and imported private-key accounts, STX and SIP-010 token transfers, SIP-009 collectibles, DApp connections, transaction review, and local Clarity simulation. The interface is available in English and Traditional Chinese.
 
-## Vault compatibility
-
-The vault format is v2 and is not compatible with v1 vaults created by v1.1.x or earlier. There is no automatic migration or v1 reader. Existing v1 vaults can be converted with the v1-to-v2 migration build before upgrading. Creating or importing a new vault while an unconverted v1 vault remains would replace the stored vault data.
-
 ## Features
 
 - Multiple mnemonic wallets with independently manageable derived accounts, imported private-key accounts (hex or WIF), and an address book that also collects outgoing recipients and imported private-key account addresses.
@@ -81,8 +77,8 @@ npm run release
 
 - The manifests request the `storage` and `alarms` permissions, and host access to HTTPS origins, `localhost`, and `127.0.0.1` for provider injection, RPC requests, and metadata and image requests.
 - The DApp provider is injected into HTTPS pages and local loopback pages. It is not injected into other HTTP pages or `file://` pages.
-- The encrypted vault stores all wallets, imported private-key accounts, and their metadata, including addresses, public keys, derivation paths, and names. It is unlocked by one password. It uses PBKDF2-SHA256 key derivation and AES-256-GCM; wallet and private-account secrets are bound to their identifiers with additional authenticated data. The unlock expiry and a session metadata key are kept in session storage while unlocked.
-- Password and private-key fields use masked text inputs rather than native browser password fields; the extension does not use browser credential storage for them.
+- The encrypted vault stores all wallets, imported private-key accounts, and their metadata, including addresses, public keys, derivation paths, and names. It is unlocked by one password. It uses Argon2id (64 MiB memory, 3 iterations, parallelism 1, 16-byte salt) and AES-256-GCM; wallet and private-account secrets are bound to their identifiers with additional authenticated data. The unlock expiry and a session metadata key are kept in session storage while unlocked.
+- Password and private-key fields use masked text inputs rather than native browser password fields; the extension does not use browser credential storage for them. Password fields are cleared after submission attempts and when leaving a view. Recovery phrases and private keys revealed in Settings are removed from the page after 60 seconds, on lock, on view changes, when the popup is hidden, and on unload.
 - Local storage contains the encrypted vault, settings, token and collectible lists, metadata caches, the address book, site permissions, and pending nonce reservations.
 - Metadata and image caches can be cleared from Settings; changing gateways also clears them. Images supplied as data URIs are stored with their metadata instead of being duplicated.
 - Token and collectible metadata and images are requested through the background script using the HTTPS URLs declared by token and collectible data, or the built-in or configured IPFS/Arweave gateways for IPFS/Arweave URIs. Remote requests use HTTPS and reject URLs containing credentials. Failed IPFS reads are retried through the built-in fallback gateway `gateway.pinata.cloud`. Redirects are not followed, and responses are checked for content type and size. RPC fallback JSON is read directly from the configured RPC host with a response-size limit.
