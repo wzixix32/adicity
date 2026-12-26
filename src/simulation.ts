@@ -28,12 +28,14 @@ import { isValidContractName, parseContract } from "./address";
 import {
   estimateTransactionFee,
   parseCustomFee,
+  parseNonceValue,
   parseNftAssetIdentifier,
   parsePostConditionMode,
   parsePostConditions,
   parseUintClarityValue,
   type FeePriority,
 } from "./tx";
+import { NONCE_OVERRIDE_METHODS } from "./methods";
 import { getActiveAccount, getActiveWalletSummary, type Network, type PublicAccount } from "./wallet";
 import type { ClarityPostConditionMode, ClaritySimulationRequest } from "./clarity-simulation";
 import {
@@ -52,10 +54,18 @@ export interface PreviewField {
   multiline?: boolean;
 }
 
+export interface PreviewFee {
+  amount: string;
+  source: "custom" | "priority";
+  priority?: FeePriority;
+}
+
 export interface TransactionPreview {
   fields: PreviewField[];
   warnings: string[];
   simulation?: ClaritySimulationRequest;
+  fee?: PreviewFee;
+  sponsorFee?: PreviewFee;
 }
 
 export interface PreviewOptions {
@@ -266,7 +276,7 @@ function resolveFeeChoice(params: any, options: PreviewOptions): { kind: "custom
 async function buildUnsignedTransaction(method: string, params: any, account: PublicAccount, network: StacksNetwork): Promise<any> {
   let nonce = 0n;
   if (params?.nonce !== undefined && params?.nonce !== null && params?.nonce !== "") {
-    nonce = BigInt(params.nonce);
+    nonce = parseNonceValue(params.nonce);
   } else {
     try {
       nonce = await fetchNonce({ address: account.address, network });
@@ -343,10 +353,12 @@ async function estimatePreviewFee(
   account: PublicAccount,
   stacksNetwork: StacksNetwork,
   options: PreviewOptions
-): Promise<{ fee?: bigint; field?: PreviewField; warnings: string[] }> {
+): Promise<{ fee?: bigint; previewFee?: PreviewFee; field?: PreviewField; warnings: string[] }> {
   const warnings: string[] = [];
   const choice = resolveFeeChoice(params, options);
   let fee: bigint | undefined;
+  const source: PreviewFee["source"] = choice.kind;
+  const priority = choice.kind === "priority" ? choice.priority : undefined;
   if (choice.kind === "custom") {
     fee = choice.fee;
   } else {
@@ -360,6 +372,7 @@ async function estimatePreviewFee(
   if (fee === undefined) return { warnings };
   return {
     fee,
+    previewFee: { amount: fee.toString(), source, ...(priority ? { priority } : {}) },
     field: field("Network fee", `${stxText(fee)} STX`, { sub: choice.kind === "custom" ? "Custom" : "Estimated" }),
     warnings,
   };
@@ -404,6 +417,9 @@ function commonFields(method: string, params: any, account: PublicAccount, walle
   if (walletName) fields.push(field("Wallet", walletName));
   fields.push(field("Network", networkLabel(account.network)));
   fields.push(...accountFields(account));
+  if (NONCE_OVERRIDE_METHODS.has(method) && params?.nonce !== undefined && params?.nonce !== null && params?.nonce !== "") {
+    fields.push(field("Nonce", parseNonceValue(params.nonce).toString(), { sub: "Provided by site" }));
+  }
   return fields;
 }
 
@@ -413,7 +429,7 @@ function assertRequestNetwork(params: any, account: PublicAccount): void {
   if (requested !== account.network) throw new Error("Requested network does not match the active account");
 }
 
-async function previewTransferStx(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewTransferStx(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   const recipient = String(params?.recipient ?? "");
   const amount = BigInt(params?.amount ?? 0);
   fields.push(addressField("Recipient", recipient, await getAddressBookEntries()));
@@ -426,9 +442,10 @@ async function previewTransferStx(params: any, account: PublicAccount, fields: P
     const after = await stxAfterField(account, account.network, fee.fee, amount, warnings);
     if (after) fields.push(after);
   }
+  return fee.previewFee;
 }
 
-async function previewTransferToken(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewTransferToken(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const { contract, assetName } = parseForegroundAsset(params?.asset);
   const amount = BigInt(params?.amount ?? 0);
@@ -457,9 +474,10 @@ async function previewTransferToken(params: any, account: PublicAccount, fields:
     if (stxAfter) fields.push(stxAfter);
     if (tokenAfter) fields.push(tokenAfter);
   }
+  return fee.previewFee;
 }
 
-async function previewTransferNft(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewTransferNft(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const { contract, assetName } = parseForegroundAsset(params?.asset);
   const tokenId = parseUintClarityValue(params?.assetId);
@@ -473,9 +491,10 @@ async function previewTransferNft(params: any, account: PublicAccount, fields: P
     const after = await stxAfterField(account, account.network, fee.fee, 0n, warnings);
     if (after) fields.push(after);
   }
+  return fee.previewFee;
 }
 
-async function previewContractCall(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewContractCall(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const [contractAddress, contractName] = String(params?.contract ?? "").split(".");
   if (!contractAddress || !contractName) throw new Error("Invalid contract identifier");
@@ -495,14 +514,16 @@ async function previewContractCall(params: any, account: PublicAccount, fields: 
   if (fee.field) fields.push(fee.field);
   warnings.push(...fee.warnings);
   if (mode === PostConditionMode.Allow) warnings.push("Post-condition mode allows the contract to move any of your assets.");
+  return fee.previewFee;
 }
 
-async function previewDeployContract(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewDeployContract(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   if (!params?.name || !params?.clarityCode) throw new Error("Contract name and code are required");
   const code = String(params.clarityCode);
   const bytes = new TextEncoder().encode(code).length;
   fields.push(field("Contract Name", String(params.name)));
   fields.push(field("Code Size", `${bytes} bytes`));
+  fields.push(field("Contract code", code, { mono: true, multiline: true }));
   const fee = await estimatePreviewFee("stx_deployContract", params, account, stacksNetwork, options);
   if (fee.field) fields.push(fee.field);
   warnings.push(...fee.warnings);
@@ -510,6 +531,7 @@ async function previewDeployContract(params: any, account: PublicAccount, fields
     const after = await stxAfterField(account, account.network, fee.fee, 0n, warnings);
     if (after) fields.push(after);
   }
+  return fee.previewFee;
 }
 
 function previewSignMessage(params: any, method: string, fields: PreviewField[]): void {
@@ -585,6 +607,7 @@ async function previewRawTransaction(raw: string, account: PublicAccount, fields
     const code = String(payload.codeBody?.content ?? "");
     fields.push(field("Contract Name", contractName));
     fields.push(field("Code Size", `${new TextEncoder().encode(code).length} bytes`));
+    fields.push(field("Contract code", code, { mono: true, multiline: true }));
   }
   const postConditions = rawPostConditionsFromTransaction(tx);
   const tokenMap = await loadPostConditionTokens(postConditions, account, account.network);
@@ -599,7 +622,7 @@ async function previewSignTransaction(params: any, account: PublicAccount, field
   await previewRawTransaction(String(raw), account, fields, warnings, stacksNetwork);
 }
 
-async function previewSponsorTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<void> {
+async function previewSponsorTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
   const raw = readSponsorTransactionHex(params, account.network);
   const tx = deserializeTransaction(raw);
   if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
@@ -614,11 +637,14 @@ async function previewSponsorTransaction(params: any, account: PublicAccount, fi
   fields.push(field("Origin signature", "Verified"));
   const choice = resolveFeeChoice(params, options);
   let sponsorFee: bigint | undefined;
+  let previewFee: PreviewFee | undefined;
   if (choice.kind === "custom") {
     sponsorFee = choice.fee;
+    previewFee = { amount: sponsorFee.toString(), source: "custom" };
   } else {
     try {
       sponsorFee = await estimateTransactionFee(tx, stacksNetwork, choice.priority);
+      previewFee = { amount: sponsorFee.toString(), source: "priority", priority: choice.priority };
     } catch {
       warnings.push("Unable to estimate the sponsor fee.");
     }
@@ -627,6 +653,7 @@ async function previewSponsorTransaction(params: any, account: PublicAccount, fi
     fields.push(field("Sponsor fee", `${stxText(sponsorFee)} STX`, { sub: choice.kind === "custom" ? "Custom" : "Estimated" }));
   }
   warnings.push("This wallet will add the sponsor signature and return the signed transaction for broadcast.");
+  return previewFee;
 }
 
 function clarityPostConditionMode(mode: PostConditionMode): ClarityPostConditionMode {
@@ -750,21 +777,23 @@ export async function buildTransactionPreview(method: string, params: any, optio
   const fields = commonFields(method, params, account, walletName);
   const warnings: string[] = [];
   const stacksNetwork = await getStacksNetwork(account.network);
+  let fee: PreviewFee | undefined;
+  let sponsorFee: PreviewFee | undefined;
   switch (method) {
     case "stx_transferStx":
-      await previewTransferStx(params, account, fields, warnings, options, stacksNetwork);
+      fee = await previewTransferStx(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_transferSip10Ft":
-      await previewTransferToken(params, account, fields, warnings, options, stacksNetwork);
+      fee = await previewTransferToken(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_transferSip9Nft":
-      await previewTransferNft(params, account, fields, warnings, options, stacksNetwork);
+      fee = await previewTransferNft(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_callContract":
-      await previewContractCall(params, account, fields, warnings, options, stacksNetwork);
+      fee = await previewContractCall(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_deployContract":
-      await previewDeployContract(params, account, fields, warnings, options, stacksNetwork);
+      fee = await previewDeployContract(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_signMessage":
     case "stx_signStructuredMessage":
@@ -774,10 +803,11 @@ export async function buildTransactionPreview(method: string, params: any, optio
       await previewSignTransaction(params, account, fields, warnings, stacksNetwork);
       break;
     case "stx_sponsorTransaction":
-      await previewSponsorTransaction(params, account, fields, warnings, options, stacksNetwork);
+      sponsorFee = await previewSponsorTransaction(params, account, fields, warnings, options, stacksNetwork);
       break;
     case "stx_signHash":
       fields.push(field("Hash", String(params?.hash ?? ""), { mono: true }));
+      warnings.push("Blind signing: this signature can authorize transactions or messages you have not reviewed.");
       break;
     default:
       throw new Error(`Unsupported method: ${method}`);
@@ -803,6 +833,8 @@ export async function buildTransactionPreview(method: string, params: any, optio
     if (unexecutedContractCall) warnings.push("Contract execution is not simulated.");
   }
   const preview: TransactionPreview = { fields, warnings: [...new Set(warnings)] };
+  if (fee) preview.fee = fee;
+  if (sponsorFee) preview.sponsorFee = sponsorFee;
   if (simulation) preview.simulation = simulation;
   return preview;
 }

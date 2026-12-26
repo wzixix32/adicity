@@ -52,7 +52,14 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     subMono?: boolean;
     multiline?: boolean;
   };
-  type TransactionPreview = { fields: PreviewField[]; warnings: string[]; simulation?: ClaritySimulationRequest };
+  type PreviewFee = { amount: string; source: "custom" | "priority"; priority?: "low" | "standard" | "high" };
+  type TransactionPreview = {
+    fields: PreviewField[];
+    warnings: string[];
+    simulation?: ClaritySimulationRequest;
+    fee?: PreviewFee;
+    sponsorFee?: PreviewFee;
+  };
   let view = "loading";
   let viewGeneration = 0;
   let currentRequest: any = null;
@@ -263,6 +270,14 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     let simulationTimeout: number | undefined;
     let simulationStarted = false;
     let simulationRequest: ClaritySimulationRequest | undefined;
+    let quoteId: string | null = null;
+    let previewPending = !isConnectRequest;
+    let approving = false;
+
+    function updateApproveButton() {
+      approveButton.disabled = approving || (!isConnectRequest && (previewPending || !quoteId));
+    }
+    updateApproveButton();
 
     function stopClaritySimulation() {
       if (simulationTimeout !== undefined) {
@@ -317,6 +332,9 @@ import { displayName, startDomTranslations, tr } from "./i18n";
       if (isConnectRequest) return;
       const previewEl = document.getElementById("preview");
       if (!previewEl) return;
+      quoteId = null;
+      previewPending = true;
+      updateApproveButton();
       simulationRequest = undefined;
       clarityActions?.classList.add("hidden");
       const previewRequest: Record<string, unknown> = { type: "PREVIEW_APPROVAL", id };
@@ -326,6 +344,8 @@ import { displayName, startDomTranslations, tr } from "./i18n";
           try {
             previewRequest.fee = stxToMicro(customFeeInput?.value).toString();
           } catch (error) {
+            previewPending = false;
+            updateApproveButton();
             previewEl.innerHTML = `<p class="error">${esc(errorText(error))}</p>`;
             return;
           }
@@ -340,13 +360,30 @@ import { displayName, startDomTranslations, tr } from "./i18n";
         if (result?.error) throw new Error(result.error.message || result.error);
         const preview = result?.preview as TransactionPreview | undefined;
         if (!preview) throw new Error("Unable to build transaction preview");
+        const nextQuoteId = typeof result?.quoteId === "string" ? result.quoteId : "";
+        if (!nextQuoteId) throw new Error("Missing approval preview");
+        if (isTransaction && !preview.fee && !preview.sponsorFee) {
+          quoteId = null;
+          previewPending = false;
+          updateApproveButton();
+          previewEl.innerHTML = renderPreviewFields(preview);
+          return;
+        }
+        quoteId = nextQuoteId;
+        previewPending = false;
+        updateApproveButton();
         previewEl.innerHTML = renderPreviewFields(preview);
         if (preview.simulation && !simulationStarted) {
           simulationRequest = preview.simulation;
           clarityActions?.classList.remove("hidden");
         }
       } catch (error) {
-        if (requestGeneration === previewGeneration) previewEl.innerHTML = `<p class="error">${esc(errorText(error))}</p>`;
+        if (requestGeneration === previewGeneration) {
+          quoteId = null;
+          previewPending = false;
+          updateApproveButton();
+          previewEl.innerHTML = `<p class="error">${esc(errorText(error))}</p>`;
+        }
       }
     }
 
@@ -364,18 +401,23 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     if (!isConnectRequest) window.addEventListener("beforeunload", stopClaritySimulation, { once: true });
 
     approveButton.addEventListener("click", async () => {
+      if (approving) return;
       errorEl.textContent = "";
+      if (!isConnectRequest && !quoteId) {
+        errorEl.textContent = "Preview is required before approval.";
+        return;
+      }
+      approving = true;
+      updateApproveButton();
       if (!(await isUnlocked())) {
+        approving = false;
+        updateApproveButton();
         showLocked();
         return;
       }
-      approveButton.disabled = true;
       try {
         const payload: Record<string, unknown> = { type: "APPROVE", id };
-        if (prioritySelect) {
-          if (prioritySelect.value === "custom") payload.fee = stxToMicro(customFeeInput?.value).toString();
-          else payload.feePriority = prioritySelect.value;
-        }
+        if (!isConnectRequest) payload.quoteId = quoteId as string;
         if (!isConnectRequest) {
           const passwordInput = optionalById<HTMLInputElement>("approval-password");
           payload.password = passwordInput?.value || "";
@@ -386,7 +428,8 @@ import { displayName, startDomTranslations, tr } from "./i18n";
         window.close();
       } catch (error) {
         errorEl.textContent = errorText(error);
-        approveButton.disabled = false;
+        approving = false;
+        updateApproveButton();
       }
     });
     rejectButton.addEventListener("click", () => void rejectRequest(errorEl));

@@ -136,5 +136,6 @@ test("sponsor preview shows the verified origin and sponsor fee", async () => {
   assert.equal(fields["Origin signature"], "Verified");
   assert.equal(fields["Origin"], getAddressFromPrivateKey(ORIGIN_KEY, "testnet"));
   assert.equal(fields["Sponsor fee"], "0.001234 STX");
+  assert.deepEqual(preview.sponsorFee, { amount: "1234", source: "custom" });
   assert.ok(preview.warnings.some((warning) => /sponsor signature/.test(warning)));
 });

@@ -1,6 +1,5 @@
 import * as adicityWallet from "./wallet-api.js";
 import * as adicityMetadata from "./metadata-api.js";
-import * as adicityBalanceFormat from "./balance-format-api.js";
 import * as adicityAssetHoldings from "./asset-holdings-api.js";
 import * as adicitySend from "./send-api.js";
 import * as adicityNft from "./nft-api.js";
@@ -15,18 +14,20 @@ import {
   ADDRESS_BOOK_IMPORTED_IDS_KEY,
   AUTOLOCK_KEY,
   AUTOLOCK_MINUTES,
-  DEFAULT_AUTOLOCK_MINUTES,
   IMAGE_FAILURE_TTL_MS,
   MAX_CACHED_IMAGES,
   MIN_PASSWORD_LENGTH,
   SESSION_EXPIRES_KEY,
-  THEME_KEY,
 } from "./constants-api.js";
 import { identiconDataUri } from "./avatar-hash-api.js";
 import { normalizeActivityPage } from "./activity-api.js";
 import { bindLanguageSwitch, currentLanguage, displayName, getStoredLanguage, markLanguageButtons, startDomTranslations, tr } from "./i18n-api.js";
 import * as adicityBns from "./bns-api.js";
 import * as adicitySip018 from "./sip018-api.js";
+import { state } from "./popup-state-api.js";
+import { storage } from "./popup-storage-api.js";
+import { bindThemeSwitch } from "./popup-theme-api.js";
+import { formatAmount, pruneDashboardBalances, shortAddress, trackDashboardBalance, untrackDashboardBalance } from "./popup-format-api.js";
 const TOKENS_KEY = "adicity.tokens";
 const COLLECTIBLE_COLLECTIONS_KEY = "adicity.nftcollections";
 
@@ -35,107 +36,6 @@ const DEFAULT_TOKENS = {
   testnet: ["SN3VMHXEN64ZZF71JQ5VESXDWTR301XTTXGF4J8F1.sbtc-token::sbtc-token"],
 };
 const DEFAULT_NFT_COLLECTIONS = adicityBns.defaultBnsCollections();
-
-// --- Storage Adapter ---
-const storage = (() => {
-  const api = browser.storage;
-  if (api?.local && api?.session) {
-    return {
-      /** @param {string} key */
-      async getLocal(key) {
-        const res = await api.local.get(key);
-        return res[key];
-      },
-      /** @param {string} key @param {any} val */
-      async setLocal(key, val) {
-        await api.local.set({ [key]: val });
-      },
-      /** @param {string | string[]} keys */
-      async getSession(keys) {
-        return api.session.get(keys);
-      },
-      /** @param {string | string[]} keys */
-      async removeSession(keys) {
-        await api.session.remove(keys);
-      },
-    };
-  }
-  return {
-    /** @param {string} key */
-    async getLocal(key) {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : undefined;
-    },
-    /** @param {string} key @param {any} val */
-    async setLocal(key, val) {
-      localStorage.setItem(key, JSON.stringify(val));
-    },
-    /** @param {string | string[]} keys */
-    async getSession(keys) {
-      /** @type {Record<string, any>} */
-      const out = {};
-      for (const k of Array.isArray(keys) ? keys : [keys]) {
-        const raw = sessionStorage.getItem(k);
-        if (raw !== null) out[k] = JSON.parse(raw);
-      }
-      return out;
-    },
-    /** @param {string | string[]} keys */
-    async removeSession(keys) {
-      for (const k of Array.isArray(keys) ? keys : [keys]) {
-        sessionStorage.removeItem(k);
-      }
-    },
-  };
-})();
-
-/** @returns {"dark" | "light"} */
-function getStoredTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
-  } catch {
-    return "dark";
-  }
-}
-
-/** @param {"dark" | "light"} theme */
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  document.querySelectorAll("[data-set-theme]").forEach((button) => {
-    const active = button.getAttribute("data-set-theme") === theme;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
-}
-
-/** @param {string} theme */
-function setTheme(theme) {
-  const next = theme === "light" ? "light" : "dark";
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    // The switch still works in this window if storage is unavailable.
-  }
-  applyTheme(next);
-}
-
-function bindThemeSwitch() {
-  applyTheme(getStoredTheme());
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target.closest("[data-set-theme]") : null;
-    if (!target) return;
-    setTheme(target.getAttribute("data-set-theme") || "dark");
-  });
-  window.addEventListener("storage", (event) => {
-    if (event.key === THEME_KEY) applyTheme(getStoredTheme());
-  });
-}
-
-/** @param {string} addr */
-function shortAddress(addr) {
-  if (!addr || addr.length < 12) return addr || "";
-  return `${addr.slice(0, 6)}...${addr.slice(-5)}`;
-}
 
 const imageLoadTokens = new WeakMap();
 /** @type {Map<string, { objectUrl: string }>} */
@@ -322,159 +222,6 @@ function setSafeImageSource(img, source, fallback) {
     img.src = fallback;
   });
 }
-
-/** @param {string} raw @param {number} [decimals] */
-function formatAmount(raw, decimals = 6) {
-  try {
-    return adicityMetadata.formatTokenAmount(raw, decimals, { groupSeparator: true });
-  } catch {
-    return "0";
-  }
-}
-
-// Balances whose first significant digit is at or below 10^-6 use scientific
-// notation even when the ordinary decimal form fits.
-const DASHBOARD_SCIENTIFIC_EXPONENT = -6;
-
-/** @type {WeakMap<HTMLElement, { raw: string, decimals: number }>} */
-const dashboardBalanceData = new WeakMap();
-/** @type {Set<HTMLElement>} */
-const observedDashboardBalances = new Set();
-const dashboardBalanceObserver = new ResizeObserver((entries) => {
-  for (const entry of entries) {
-    if (entry.target instanceof HTMLElement) updateDashboardBalance(entry.target);
-  }
-});
-
-/** @param {HTMLElement} element */
-function dashboardBalanceOverflows(element) {
-  return element.scrollWidth > element.clientWidth;
-}
-
-/** @param {HTMLElement} element */
-function updateDashboardBalance(element) {
-  const data = dashboardBalanceData.get(element);
-  if (!data || !element.isConnected || element.clientWidth === 0) return;
-  const normal = formatAmount(data.raw, data.decimals);
-  element.textContent = normal;
-  let exponent = null;
-  try {
-    exponent = adicityBalanceFormat.scientificExponent(data.raw, data.decimals);
-  } catch {
-    exponent = null;
-  }
-  const lowSignificantDigit = exponent !== null && exponent <= DASHBOARD_SCIENTIFIC_EXPONENT;
-  if (!lowSignificantDigit && !dashboardBalanceOverflows(element)) return;
-  let precision = 1;
-  try {
-    precision = Math.max(1, adicityBalanceFormat.maximumSignificantDigits(data.raw));
-  } catch {
-    precision = 1;
-  }
-  // Use as many significant digits as fit; only the raw maximum is exact.
-  for (let significantDigits = precision; significantDigits >= 1; significantDigits -= 1) {
-    let formatted;
-    try {
-      formatted = adicityBalanceFormat.formatScientificAmount(
-        data.raw,
-        data.decimals,
-        significantDigits,
-        significantDigits < precision
-      );
-    } catch {
-      break;
-    }
-    element.textContent = formatted;
-    if (!dashboardBalanceOverflows(element)) return;
-  }
-}
-
-/** @param {HTMLElement} element @param {string} raw @param {number} decimals */
-function trackDashboardBalance(element, raw, decimals) {
-  dashboardBalanceData.set(element, { raw, decimals });
-  if (!observedDashboardBalances.has(element)) {
-    observedDashboardBalances.add(element);
-    dashboardBalanceObserver.observe(element);
-  }
-  updateDashboardBalance(element);
-}
-
-/** @param {HTMLElement} element */
-function untrackDashboardBalance(element) {
-  dashboardBalanceData.delete(element);
-  if (observedDashboardBalances.delete(element)) dashboardBalanceObserver.unobserve(element);
-}
-
-function pruneDashboardBalances() {
-  for (const element of [...observedDashboardBalances]) {
-    if (element.isConnected) continue;
-    observedDashboardBalances.delete(element);
-    dashboardBalanceData.delete(element);
-    dashboardBalanceObserver.unobserve(element);
-  }
-}
-
-// --- App State ---
-/**
- * @typedef {Object} PopupState
- * @property {string} generatedMnemonic
- * @property {import("./wallet-api").StoredVault | null} vault
- * @property {boolean} unlocked
- * @property {string} stxMicroBalance
- * @property {"idle" | "loading" | "ready" | "error"} stxStatus
- * @property {"idle" | "loading" | "ready" | "error"} tokensStatus
- * @property {"idle" | "loading" | "ready" | "error"} activityStatus
- * @property {"idle" | "loading" | "ready" | "error"} nftStatus
- * @property {any[]} activity
- * @property {number} activityOffset
- * @property {boolean} activityHasMore
- * @property {boolean} activityLoadingMore
- * @property {any[]} tokens
- * @property {string | null} detailToken
- * @property {any[]} nftCollections
- * @property {string | null} detailNftCollection
- * @property {any | null} detailNft
- * @property {any | null} nftSendTarget
- * @property {any | null} sendReview
- * @property {"mnemonic" | "private"} importMode
- * @property {boolean} importSetup
- * @property {any | null} renameTarget
- * @property {import("./rpc-api").RpcConfig} rpcConfig
- * @property {import("./gateways-api").GatewayConfig} gatewayConfig
- * @property {number} ttlMinutes
- * @property {import("./address-book-api").AddressBookEntry[]} addressBook
- * @property {string | null} addressBookEditId
- */
-/** @type {PopupState} */
-const state = {
-  generatedMnemonic: "",
-  vault: null,
-  unlocked: false,
-  stxMicroBalance: "0",
-  stxStatus: "idle",
-  tokensStatus: "idle",
-  activityStatus: "idle",
-  nftStatus: "idle",
-  activity: [],
-  activityOffset: 0,
-  activityHasMore: false,
-  activityLoadingMore: false,
-  tokens: [],
-  detailToken: null,
-  nftCollections: [],
-  detailNftCollection: null,
-  detailNft: null,
-  nftSendTarget: null,
-  sendReview: null,
-  importMode: "mnemonic",
-  importSetup: false,
-  renameTarget: null,
-  rpcConfig: { mainnet: "", testnet: "" },
-  gatewayConfig: { ipfs: "https://ipfs.io", arweave: "https://arweave.net" },
-  ttlMinutes: DEFAULT_AUTOLOCK_MINUTES,
-  addressBook: [],
-  addressBookEditId: null,
-};
 
 /** @type {<K extends string>(id: K) => K extends keyof PopupElementMap ? PopupElementMap[K] : HTMLElement} */
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
@@ -1279,7 +1026,6 @@ function setDashboardTab(tab) {
 
 /** @param {any} col */
 function nftCollectionName(col) {
-  if (adicityBns.isBnsCollection(col.contract, col.assetName)) return tr("BNS names");
   const metadataName = col.collectionInfo && typeof col.collectionInfo.name === "string" ? col.collectionInfo.name.trim() : "";
   if (metadataName) return metadataName;
   return col.assetName || col.contract.split(".")[1] || col.contract;

@@ -44,6 +44,12 @@ export function parseCustomFee(value: unknown): bigint | null {
   return raw;
 }
 
+export function parseNonceValue(value: unknown): bigint {
+  const text = String(value ?? "").trim();
+  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(text)) throw new Error("Nonce must be a non-negative integer");
+  return BigInt(text);
+}
+
 function bytesFromHex(value: string): Uint8Array {
   const hex = String(value).replace(/^0x/, "");
   if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) throw new Error("Invalid post-condition hex");
@@ -96,4 +102,3 @@ export function parseUintClarityValue(value: unknown): bigint {
   }
   throw new Error("Invalid collectible asset id");
 }
-

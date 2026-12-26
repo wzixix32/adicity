@@ -15,6 +15,7 @@ import {
   estimateTransactionFee,
   parseCustomFee,
   parseNftAssetIdentifier,
+  parseNonceValue,
   parsePostConditionMode,
   parsePostConditions,
   parseUintClarityValue,
@@ -39,6 +40,8 @@ import {
   signSponsorTransaction,
   verifySponsoredOrigin,
 } from "./sponsored";
+import { senderOrigin } from "./sender-origin";
+import { approvalFeeForMethod, createApprovalQuote, type ApprovalQuote } from "./approval-quote";
 
 const VERSION = browser.runtime.getManifest().version;
 const ALARM_NAME = "adicity.autolock";
@@ -54,8 +57,6 @@ const approvalRequestsByOrigin = new Map<string, number[]>();
 
 type ApprovalOverrides = {
   fee?: string;
-  nonce?: string;
-  feePriority?: "low" | "standard" | "high";
 };
 type ApprovalContext = {
   account: PublicAccount;
@@ -72,6 +73,7 @@ type PendingApproval = {
   origin: string;
   context?: ApprovalContext;
   windowId?: number;
+  quotes: Map<string, ApprovalQuote>;
   resolve: (result: ApprovalResult) => void;
   reject: (error: Error) => void;
 };
@@ -98,17 +100,6 @@ browser.alarms?.onAlarm.addListener((alarm) => {
 
 function jsonSafe(value: any): any {
   return JSON.parse(JSON.stringify(value, (_key, item) => (typeof item === "bigint" ? item.toString() : item)));
-}
-
-function senderOrigin(sender: any): string {
-  const raw = sender?.tab?.url || sender?.url || "";
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    return url.origin === "null" ? "" : url.origin;
-  } catch {
-    return "";
-  }
 }
 
 async function approvalContextOrUndefined(): Promise<ApprovalContext | undefined> {
@@ -237,7 +228,7 @@ async function withNonceForSend<T>(
   network: Parameters<typeof withPendingNonce>[2],
   run: (nonce: any) => Promise<T>
 ): Promise<T> {
-  if (params.nonce !== undefined && params.nonce !== null && params.nonce !== "") return run(params.nonce);
+  if (params.nonce !== undefined && params.nonce !== null && params.nonce !== "") return run(parseNonceValue(params.nonce));
   return withPendingNonce(account.address, account.network, network, run);
 }
 
@@ -469,7 +460,7 @@ function requestApproval(method: string, params: any, origin: string, context?: 
   }
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    pendingApprovals.set(id, { method, params, origin, context, resolve, reject });
+    pendingApprovals.set(id, { method, params, origin, context, quotes: new Map(), resolve, reject });
     browser.windows
       .create({
         url: browser.runtime.getURL(`approval.html?id=${encodeURIComponent(id)}`),
@@ -512,7 +503,6 @@ async function handleProvider(method: string, params: any, origin = "") {
     signingCredentials = approval.credentials;
     const overrides = approval.overrides;
     params = { ...params, ...overrides };
-    if (overrides.feePriority && !overrides.fee) delete params.fee;
     if (!(await hasConnectedSitePermission(origin, context.account))) {
       throw new Error("Site connection was revoked");
     }
@@ -608,7 +598,9 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
           account: pending.context.account,
           walletName: pending.context.walletName,
         });
-        sendResponse({ preview });
+        const quoteId = crypto.randomUUID();
+        pending.quotes.set(quoteId, createApprovalQuote(preview, Date.now(), APPROVAL_TIMEOUT_MS));
+        sendResponse({ preview, quoteId });
         return;
       }
       if (message?.type === "APPROVE") {
@@ -624,9 +616,15 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         const overrides: ApprovalOverrides = {};
         let credentials: SigningCredentials | undefined;
-        if (message.fee !== undefined && message.fee !== null && message.fee !== "") overrides.fee = String(message.fee);
-        if (message.nonce !== undefined && message.nonce !== null && message.nonce !== "") overrides.nonce = String(message.nonce);
-        if (["low", "standard", "high"].includes(message.feePriority)) overrides.feePriority = message.feePriority;
+        if (APPROVAL_METHODS.has(pending.method)) {
+          const quoteId = typeof message.quoteId === "string" ? message.quoteId : "";
+          const quote = quoteId ? pending.quotes.get(quoteId) : undefined;
+          if (!quote || quote.expiresAt <= Date.now()) {
+            throw new Error("Preview expired. Refresh the request and try again.");
+          }
+          const fee = approvalFeeForMethod(pending.method, quote);
+          if (fee !== undefined) overrides.fee = fee;
+        }
         if (APPROVAL_METHODS.has(pending.method)) {
           const password = typeof message.password === "string" ? message.password : "";
           if (!password) throw new Error("Password is required");

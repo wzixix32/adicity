@@ -36,4 +36,12 @@ export const FEE_METHODS = new Set([
   "stx_sponsorTransaction",
 ]);
 
+export const NONCE_OVERRIDE_METHODS = new Set([
+  "stx_transferStx",
+  "stx_transferSip10Ft",
+  "stx_transferSip9Nft",
+  "stx_callContract",
+  "stx_deployContract",
+]);
+
 export const CONNECT_METHODS = new Set(["getAddresses", "stx_getAddresses"]);

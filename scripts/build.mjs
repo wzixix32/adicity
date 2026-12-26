@@ -36,6 +36,10 @@ const esmBundles = [
   ["src/sip018.ts", "sip018-api"],
   ["src/clarity-cache-api.ts", "clarity-cache-api"],
   ["src/clarity-simulation-worker.ts", "clarity-simulation-worker"],
+  ["src/popup/state.ts", "popup-state-api"],
+  ["src/popup/storage.ts", "popup-storage-api"],
+  ["src/popup/theme.ts", "popup-theme-api"],
+  ["src/popup/format.ts", "popup-format-api"],
 ];
 
 const iifeBundles = [
