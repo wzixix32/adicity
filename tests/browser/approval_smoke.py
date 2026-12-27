@@ -47,6 +47,20 @@ def wait_text(driver, element_id, needle, timeout=60):
     raise RuntimeError(f"Timed out waiting for {element_id!r} to contain {needle!r}")
 
 
+def wait_settings_title(driver, expected, timeout=40):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if active(driver, "view-settings"):
+                card = driver.find_element(By.ID, "metadata-cache-card")
+                if card.find_element(By.CSS_SELECTOR, ".settings-title").text.strip() == expected:
+                    return
+        except Exception:
+            pass
+        time.sleep(0.2)
+    raise RuntimeError(f"Timed out waiting for settings view in {expected!r}")
+
+
 def find_approval(driver, timeout=50):
     end = time.time() + timeout
     while time.time() < end:
@@ -199,6 +213,13 @@ def main():
             if clear_button.get_attribute("aria-label") != f"Clear {title.lower()}":
                 raise AssertionError(f"{card_id} clear button does not name the cache")
         print("SETTINGS_CACHE_LABELS_OK", flush=True)
+
+        driver.find_element(By.CSS_SELECTOR, '#view-settings [data-set-lang="zh"]').click()
+        wait_settings_title(driver, "元數據緩存")
+        print("LANGUAGE_SETTINGS_VIEW_OK", flush=True)
+        driver.find_element(By.CSS_SELECTOR, '#view-settings [data-set-lang="en"]').click()
+        wait_settings_title(driver, "Metadata cache")
+
         driver.find_element(By.ID, "btn-settings-back").click()
         wait.until(lambda d: active(d, "view-dashboard"))
 

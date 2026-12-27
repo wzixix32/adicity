@@ -704,6 +704,9 @@ export function bindLanguageSwitch(): void {
     const value = target.dataset.setLang;
     if (value !== "zh" && value !== "en") return;
     setLanguage(value);
+    if (document.getElementById("view-settings")?.classList.contains("active")) {
+      history.replaceState(null, "", `${location.pathname}${location.search}#settings`);
+    }
     location.reload();
   });
 }

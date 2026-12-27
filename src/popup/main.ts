@@ -14,10 +14,18 @@ import { $ } from "./dom";
 import { bindEvents } from "./events";
 import { expireUiSession, scheduleSessionExpiry, touchUiSession } from "./session";
 import { showView } from "./ui";
+
+function consumeSettingsReturn(): boolean {
+  if (location.hash !== "#settings") return false;
+  history.replaceState(null, "", `${location.pathname}${location.search}`);
+  return true;
+}
+
 // --- Bootstrap ---
 export async function init() {
   bindLanguageSwitch();
   bindThemeSwitch();
+  const restoreSettings = consumeSettingsReturn();
   const storedLanguage = getStoredLanguage();
   if (!storedLanguage) {
     document.documentElement.lang = "und";
@@ -51,6 +59,7 @@ export async function init() {
     scheduleSessionExpiry(expiresAt);
     void fetchBalances();
     scheduleImportedAddressCollection();
+    if (restoreSettings) $("btn-open-settings").click();
   } else {
     scheduleSessionExpiry(undefined);
     showView("view-unlock");
