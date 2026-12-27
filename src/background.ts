@@ -1,47 +1,23 @@
-import {
-  Cl,
-  PostConditionMode,
-  deserializeCV,
-  deserializeTransaction,
-  makeContractCall,
-  makeContractDeploy,
-  makeSTXTokenTransfer,
-  Pc,
-  signMessageHashRsv,
-  signStructuredData,
-} from "@stacks/transactions";
-import {
-  broadcastStacksTransaction,
-  estimateTransactionFee,
-  parseCustomFee,
-  parseNftAssetIdentifier,
-  parseNonceValue,
-  parsePostConditionMode,
-  parsePostConditions,
-  parseUintClarityValue,
-} from "./tx";
-import { hashMessage } from "@stacks/encryption";
 import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, hasVault, type PublicAccount, type SigningCredentials } from "./wallet";
-import { getStacksNetwork } from "./rpc";
-import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
 import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
 import { buildTransactionPreview } from "./simulation";
 import { SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
 import { handleRemoteFetch } from "./remote-fetch";
-import { withPendingNonce } from "./nonce-manager";
-import { rememberAddressBookEntries } from "./address-book";
-import {
-  createSponsorHandoff,
-  hasSponsorSignature,
-  isSponsoredTransaction,
-  readSponsorTransactionHex,
-  signOriginTransaction,
-  signSponsorTransaction,
-  verifySponsoredOrigin,
-} from "./sponsored";
 import { senderOrigin } from "./sender-origin";
 import { approvalFeeForMethod, createApprovalQuote, type ApprovalQuote } from "./approval-quote";
+import { parseProviderRequest } from "./provider-params";
+import {
+  callContract,
+  deployContract,
+  sendSip10,
+  sendStx,
+  signHash,
+  signMessage,
+  signTx,
+  sponsorTx,
+  transferSip9Nft,
+} from "./provider-actions";
 
 const VERSION = browser.runtime.getManifest().version;
 const ALARM_NAME = "adicity.autolock";
@@ -69,7 +45,7 @@ type ApprovalResult = {
 };
 type PendingApproval = {
   method: string;
-  params: any;
+  params: Record<string, unknown>;
   origin: string;
   context?: ApprovalContext;
   windowId?: number;
@@ -98,7 +74,7 @@ browser.alarms?.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) void checkSessionExpiry();
 });
 
-function jsonSafe(value: any): any {
+function jsonSafe(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, (_key, item) => (typeof item === "bigint" ? item.toString() : item)));
 }
 
@@ -217,242 +193,7 @@ async function credentialsFor(requested: unknown, password: unknown, context: Ap
   return getSigningCredentialsForAddress(password, context.account.address, context.account.network);
 }
 
-function approvedCredentials(credentials: SigningCredentials | undefined): SigningCredentials {
-  if (!credentials) throw new Error("Password is required");
-  return credentials;
-}
-
-async function withNonceForSend<T>(
-  params: any,
-  account: SigningCredentials,
-  network: Parameters<typeof withPendingNonce>[2],
-  run: (nonce: any) => Promise<T>
-): Promise<T> {
-  if (params.nonce !== undefined && params.nonce !== null && params.nonce !== "") return run(parseNonceValue(params.nonce));
-  return withPendingNonce(account.address, account.network, network, run);
-}
-
-async function rememberOutgoingRecipient(recipient: unknown): Promise<void> {
-  try {
-    await rememberAddressBookEntries([{ address: String(recipient ?? "") }]);
-  } catch {
-    // Address-book maintenance must not make a broadcast transaction fail.
-  }
-}
-
-async function deployContract(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  if (!params.name || !params.clarityCode) throw new Error("Contract name and code are required");
-  if (!isValidContractName(String(params.name))) throw new Error("Invalid contract name");
-  return withNonceForSend(params, account, network, async (nonce) => {
-    const build = (fee: bigint) =>
-      makeContractDeploy({
-        contractName: params.name,
-        codeBody: params.clarityCode,
-        senderKey: account.privateKey,
-        network: network,
-        fee,
-        nonce,
-      });
-    let tx = await build(0n);
-    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
-    tx = await build(fee);
-    return broadcastStacksTransaction(tx, network);
-  });
-}
-
-
-async function transferSip9Nft(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  const { contract, assetName } = parseNftAssetIdentifier(params.asset);
-  const { address: contractAddress, name: contractName } = parseContract(contract, account.network);
-  const tokenId = parseUintClarityValue(params.assetId);
-  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
-  return withNonceForSend(params, account, network, async (nonce) => {
-    const build = (fee: bigint) =>
-      makeContractCall({
-        contractAddress,
-        contractName,
-        functionName: "transfer",
-        functionArgs: [Cl.uint(tokenId), Cl.principal(account.address), Cl.principal(params.recipient)],
-        senderKey: account.privateKey,
-        network: network,
-        fee,
-        nonce,
-        postConditions: [
-          Pc.principal(account.address)
-            .willSendAsset()
-            .nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId)),
-        ],
-        postConditionMode: PostConditionMode.Deny,
-      });
-    let tx = await build(0n);
-    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
-    tx = await build(fee);
-    const result = await broadcastStacksTransaction(tx, network);
-    await rememberOutgoingRecipient(params.recipient);
-    return result;
-  });
-}
-
-async function sendStx(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
-  const amount = BigInt(params.amount);
-  const memo = params.memo ? String(params.memo).slice(0, 34) : undefined;
-  return withNonceForSend(params, account, network, async (nonce) => {
-    const build = (fee: bigint) =>
-      makeSTXTokenTransfer({
-        recipient: params.recipient,
-        amount,
-        memo,
-        senderKey: account.privateKey,
-        network: network,
-        fee,
-        nonce,
-      });
-    let tx = await build(0n);
-    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
-    tx = await build(fee);
-    const result = await broadcastStacksTransaction(tx, network);
-    await rememberOutgoingRecipient(params.recipient);
-    return result;
-  });
-}
-
-async function sendSip10(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  const asset = String(params.asset);
-  const [contractPart, assetName] = asset.split("::");
-  if (!assetName) throw new Error("Invalid SIP-010 asset identifier");
-  const { address: contractAddress, name: contractName } = parseContract(contractPart || "", account.network);
-  if (!isValidPrincipalOrContract(params.recipient, account.network)) throw new Error("Invalid Stacks recipient address");
-  const amount = BigInt(params.amount);
-  const postCondition = Pc.principal(account.address).willSendEq(amount).ft(`${contractAddress}.${contractName}`, assetName);
-  return withNonceForSend(params, account, network, async (nonce) => {
-    const build = (fee: bigint) =>
-      makeContractCall({
-        contractAddress,
-        contractName,
-        functionName: "transfer",
-        functionArgs: [Cl.uint(amount), Cl.principal(account.address), Cl.principal(params.recipient), Cl.none()],
-        senderKey: account.privateKey,
-        network: network,
-        fee,
-        nonce,
-        postConditions: [postCondition],
-        postConditionMode: PostConditionMode.Deny,
-      });
-    let tx = await build(0n);
-    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
-    tx = await build(fee);
-    const result = await broadcastStacksTransaction(tx, network);
-    await rememberOutgoingRecipient(params.recipient);
-    return result;
-  });
-}
-
-async function callContract(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  const { address: contractAddress, name: contractName } = parseContract(String(params.contract), account.network);
-  const args = (params.functionArgs || []).map((hex: string) => deserializeCV(hex));
-  const postConditions = parsePostConditions(params.postConditions);
-  const postConditionMode = parsePostConditionMode(params.postConditionMode);
-  return withNonceForSend(params, account, network, async (nonce) => {
-    const build = (fee: bigint) =>
-      makeContractCall({
-        contractAddress,
-        contractName,
-        functionName: params.functionName,
-        functionArgs: args,
-        senderKey: account.privateKey,
-        network: network,
-        fee,
-        nonce,
-        postConditions,
-        postConditionMode,
-      });
-    let tx = await build(0n);
-    const fee = parseCustomFee(params.fee) ?? await estimateTransactionFee(tx, network, params.feePriority);
-    tx = await build(fee);
-    return broadcastStacksTransaction(tx, network);
-  });
-}
-
-async function signHash(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const hash = String(params.hash || "").replace(/^0x/, "").toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Hash must be 32 bytes of hexadecimal");
-  const signature = signMessageHashRsv({ messageHash: hash, privateKey: account.privateKey });
-  return { signature, publicKey: account.publicKey };
-}
-
-async function signMessage(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  if (params.messageType === "structured") {
-    if (!params.domain || !params.message) throw new Error("Structured message and domain are required");
-    const signature = signStructuredData({
-      domain: deserializeCV(params.domain),
-      message: deserializeCV(params.message),
-      privateKey: account.privateKey,
-    });
-    return { signature, publicKey: account.publicKey };
-  }
-  const signature = signMessageHashRsv({
-    messageHash: (() => { const value: any = hashMessage(String(params.message)); return typeof value === "string" ? value : Array.from(value as Uint8Array).map((byte) => byte.toString(16).padStart(2, "0")).join(""); })(),
-    privateKey: account.privateKey,
-  });
-  return { signature, publicKey: account.publicKey };
-}
-
-async function signTx(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const raw = params.transaction || params.txHex;
-  if (!raw) throw new Error("Missing transaction");
-  const tx = deserializeTransaction(raw);
-  const network = await getStacksNetwork(account.network);
-  if (String(tx.chainId) !== String(network.chainId)) throw new Error("Transaction network does not match the active account");
-  const signed = signOriginTransaction(raw, account.privateKey);
-  const result: { transaction: string; txHex: string; sponsored?: boolean; handoff?: ReturnType<typeof createSponsorHandoff> } = {
-    transaction: signed.txHex,
-    txHex: signed.txHex,
-  };
-  if (signed.sponsored) {
-    result.sponsored = true;
-    result.handoff = createSponsorHandoff(signed.txHex, account.network);
-  }
-  return result;
-}
-
-async function sponsorTx(params: any, credentials: SigningCredentials | undefined) {
-  const account = approvedCredentials(credentials);
-  const network = await getStacksNetwork(account.network);
-  const raw = readSponsorTransactionHex(params, account.network);
-  const tx = deserializeTransaction(raw);
-  if (String(tx.chainId) !== String(network.chainId)) throw new Error("Transaction network does not match the active account");
-  if (!isSponsoredTransaction(tx)) throw new Error("Transaction is not a sponsored transaction");
-  if (hasSponsorSignature(tx)) throw new Error("Transaction already has a sponsor signature");
-  try {
-    verifySponsoredOrigin(tx);
-  } catch {
-    throw new Error("Origin signature is invalid or missing");
-  }
-  let fee = parseCustomFee(params.fee);
-  if (fee === null) fee = await estimateTransactionFee(tx, network, params.feePriority);
-  if (fee <= 0n) throw new Error("Sponsor fee must be greater than zero");
-  const sponsorFee = fee;
-  return withPendingNonce(account.address, account.network, network, async (sponsorNonce) => {
-    const txHex = await signSponsorTransaction(raw, account.privateKey, sponsorFee, sponsorNonce, network);
-    return { transaction: txHex, txHex, sponsored: true };
-  });
-}
-
-function requestApproval(method: string, params: any, origin: string, context?: ApprovalContext): Promise<ApprovalResult> {
+function requestApproval(method: string, params: Record<string, unknown>, origin: string, context?: ApprovalContext): Promise<ApprovalResult> {
   try {
     assertApprovalRequestAllowed(origin);
   } catch (error) {
@@ -486,10 +227,12 @@ function requestApproval(method: string, params: any, origin: string, context?: 
   });
 }
 
-async function handleProvider(method: string, params: any, origin = "") {
+async function handleProvider(method: string, rawParams: unknown, origin = "") {
   if (method === "getInfo") return { name: "Adicity", version: VERSION };
   if (method === "supportedMethods") return [...SUPPORTED_METHODS];
   if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) throw new Error(`Unsupported method: ${method}`);
+  let request = parseProviderRequest(method, rawParams);
+  let params = request.params as unknown as Record<string, unknown>;
 
   let context = await approvalContextOrUndefined();
   let signingCredentials: SigningCredentials | undefined;
@@ -503,6 +246,7 @@ async function handleProvider(method: string, params: any, origin = "") {
     signingCredentials = approval.credentials;
     const overrides = approval.overrides;
     params = { ...params, ...overrides };
+    request = parseProviderRequest(method, params);
     if (!(await hasConnectedSitePermission(origin, context.account))) {
       throw new Error("Site connection was revoked");
     }
@@ -515,7 +259,7 @@ async function handleProvider(method: string, params: any, origin = "") {
     }
   }
   if (!context) throw new Error("No active account");
-  switch (method) {
+  switch (request.method) {
     case "stx_getAddresses":
     case "getAddresses": {
       const account = context.account;
@@ -524,28 +268,30 @@ async function handleProvider(method: string, params: any, origin = "") {
         publicKey: account.publicKey,
         derivationPath: account.path || "",
       }];
-      return method === "getAddresses" ? { addresses } : addresses;
+      return request.method === "getAddresses" ? { addresses } : addresses;
     }
     case "stx_transferStx":
-      return sendStx(params, signingCredentials);
+      return sendStx(request.params, signingCredentials);
     case "stx_transferSip10Ft":
-      return sendSip10(params, signingCredentials);
+      return sendSip10(request.params, signingCredentials);
     case "stx_transferSip9Nft":
-      return transferSip9Nft(params, signingCredentials);
+      return transferSip9Nft(request.params, signingCredentials);
     case "stx_callContract":
-      return callContract(params, signingCredentials);
+      return callContract(request.params, signingCredentials);
     case "stx_signMessage":
-      return signMessage(params, signingCredentials);
+      return signMessage(request.params, signingCredentials);
     case "stx_deployContract":
-      return deployContract(params, signingCredentials);
+      return deployContract(request.params, signingCredentials);
     case "stx_signStructuredMessage":
-      return signMessage({ ...params, messageType: "structured" }, signingCredentials);
+      return signMessage({ ...request.params, messageType: "structured" }, signingCredentials);
     case "stx_signHash":
-      return signHash(params, signingCredentials);
+      return signHash(request.params, signingCredentials);
     case "stx_signTransaction":
-      return signTx(params, signingCredentials);
+      return signTx(request.params, signingCredentials);
     case "stx_sponsorTransaction":
-      return sponsorTx(params, signingCredentials);
+      return sponsorTx(request.params, signingCredentials);
+    case "getInfo":
+      throw new Error(`Unsupported method: ${method}`);
     default:
       throw new Error(`Unsupported method: ${method}`);
   }
