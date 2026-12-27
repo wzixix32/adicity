@@ -183,6 +183,25 @@ def main():
         wait.until(lambda d: active(d, "view-dashboard"))
         time.sleep(1)
 
+        driver.find_element(By.ID, "btn-open-settings").click()
+        wait.until(lambda d: active(d, "view-settings"))
+        for card_id, title in (
+            ("metadata-cache-card", "Metadata cache"),
+            ("image-cache-card", "Image cache"),
+            ("contract-cache-card", "Contract cache"),
+        ):
+            card = driver.find_element(By.ID, card_id)
+            if card.find_element(By.CSS_SELECTOR, ".settings-title").text.strip() != title:
+                raise AssertionError(f"{card_id} title does not name the cache")
+            if not card.find_element(By.CSS_SELECTOR, ".settings-desc").text.startswith("Size:"):
+                raise AssertionError(f"{card_id} does not show its size separately")
+            clear_button = card.find_element(By.CSS_SELECTOR, "button")
+            if clear_button.get_attribute("aria-label") != f"Clear {title.lower()}":
+                raise AssertionError(f"{card_id} clear button does not name the cache")
+        print("SETTINGS_CACHE_LABELS_OK", flush=True)
+        driver.find_element(By.ID, "btn-settings-back").click()
+        wait.until(lambda d: active(d, "view-dashboard"))
+
         driver.switch_to.new_window("tab")
         page_handle = driver.current_window_handle
         driver.get(page_url)

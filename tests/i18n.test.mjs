@@ -80,6 +80,33 @@ test("literal UI labels used by scripts have Chinese translations", () => {
   }
 });
 
+test("cache management rows name the cache being cleared, not only its size", () => {
+  for (const cache of ["Metadata cache", "Image cache", "Contract cache"]) {
+    assert.ok(popupHtml.includes(`<div class="settings-title compact">${cache}</div>`), `missing ${cache} title`);
+  }
+  assert.doesNotMatch(popupHtml, /class="settings-title compact">[^<]*cache size/i);
+});
+
+test("cache clearing copy uses 清空 rather than 清除", () => {
+  const keys = [
+    "Clear",
+    "Clear contract cache",
+    "Clear metadata cache",
+    "Clear image cache",
+    "Contract cache cleared",
+    "Metadata cache cleared",
+    "Image cache cleared",
+    "Unable to clear contract cache",
+    "Unable to clear metadata cache",
+    "Unable to clear image cache",
+  ];
+  for (const key of keys) {
+    const value = dictionary.get(key) ?? "";
+    assert.match(value, /清空/, key);
+    assert.doesNotMatch(value, /清除/, key);
+  }
+});
+
 test("password copy refers to the shared unlock password, not individual wallets", () => {
   const files = ["src/i18n.ts", "src/background.ts", "src/approval.ts", "popup.html", "README.md"];
   for (const file of files) {
