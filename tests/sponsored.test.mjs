@@ -10,6 +10,7 @@ import {
   AuthType,
   deserializeTransaction,
   getAddressFromPrivateKey,
+  makeUnsignedContractDeploy,
   makeUnsignedSTXTokenTransfer,
   privateKeyToPublic,
   publicKeyToHex,
@@ -45,6 +46,16 @@ after(() => rmSync(directory, { recursive: true, force: true }));
 const ORIGIN_KEY = "11".repeat(32) + "01";
 const SPONSOR_KEY = "22".repeat(32) + "01";
 const RECIPIENT = getAddressFromPrivateKey("33".repeat(32) + "01", "testnet");
+const SPONSOR_ACCOUNT = {
+  id: "sponsor",
+  name: "Sponsor Account",
+  type: "private",
+  address: getAddressFromPrivateKey(SPONSOR_KEY, "testnet"),
+  publicKey: publicKeyToHex(privateKeyToPublic(SPONSOR_KEY)),
+  network: "testnet",
+  index: 0,
+  active: true,
+};
 
 async function unsignedSponsored() {
   const tx = await makeUnsignedSTXTokenTransfer({
@@ -116,20 +127,10 @@ test("origin signing rejects a mismatched private key and sponsor signing reject
 test("sponsor preview shows the verified origin and sponsor fee", async () => {
   const { raw } = await unsignedSponsored();
   const origin = sponsored.signOriginTransaction(raw, ORIGIN_KEY);
-  const account = {
-    id: "sponsor",
-    name: "Sponsor Account",
-    type: "private",
-    address: getAddressFromPrivateKey(SPONSOR_KEY, "testnet"),
-    publicKey: publicKeyToHex(privateKeyToPublic(SPONSOR_KEY)),
-    network: "testnet",
-    index: 0,
-    active: true,
-  };
   const preview = await simulation.buildTransactionPreview(
     "stx_sponsorTransaction",
     { transaction: origin.txHex },
-    { account, walletName: "Sponsor Wallet", fee: "1234" }
+    { account: SPONSOR_ACCOUNT, walletName: "Sponsor Wallet", fee: "1234" }
   );
   const fields = Object.fromEntries(preview.fields.map((item) => [item.label, item.value]));
   assert.equal(fields["Method"], "Sponsor transaction");
@@ -138,4 +139,30 @@ test("sponsor preview shows the verified origin and sponsor fee", async () => {
   assert.equal(fields["Sponsor fee"], "0.001234 STX");
   assert.deepEqual(preview.sponsorFee, { amount: "1234", source: "custom" });
   assert.ok(preview.warnings.some((warning) => /sponsor signature/.test(warning)));
+});
+
+test("sponsor preview decodes versioned contract deployments", async () => {
+  const code = "(define-public (hello) (ok true))";
+  const unsigned = await makeUnsignedContractDeploy({
+    contractName: "sponsored-versioned",
+    codeBody: code,
+    clarityVersion: 2,
+    publicKey: publicKeyToHex(privateKeyToPublic(ORIGIN_KEY)),
+    network: STACKS_TESTNET,
+    fee: 0n,
+    nonce: 0n,
+    sponsored: true,
+  });
+  const origin = sponsored.signOriginTransaction(serializeTransaction(unsigned), ORIGIN_KEY);
+  const preview = await simulation.buildTransactionPreview(
+    "stx_sponsorTransaction",
+    { transaction: origin.txHex },
+    { account: SPONSOR_ACCOUNT, walletName: "Sponsor Wallet", fee: "1234" }
+  );
+  const fields = Object.fromEntries(preview.fields.map((item) => [item.label, item.value]));
+  assert.equal(fields["Type"], "Contract deployment");
+  assert.equal(fields["Contract Name"], "sponsored-versioned");
+  assert.equal(fields["Clarity version"], "Clarity 2");
+  assert.equal(fields["Contract code"], code);
+  assert.ok(!preview.warnings.some((warning) => /Unsupported transaction type/.test(warning)));
 });

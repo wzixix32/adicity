@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { STACKS_TESTNET } from "@stacks/network";
 import {
+  PostConditionMode,
+  createPoisonPayload,
   getAddressFromPrivateKey,
   makeUnsignedContractDeploy,
   privateKeyToPublic,
@@ -133,4 +135,101 @@ test("raw deployment previews also include the contract code", async () => {
   );
   const fields = Object.fromEntries(preview.fields.map((item) => [item.label, item.value]));
   assert.equal(fields["Contract code"], code);
+});
+
+test("raw versioned deployment previews include the contract code", async () => {
+  const code = "(define-public (hello) (ok true))";
+  const tx = await makeUnsignedContractDeploy({
+    contractName: "versioned-preview",
+    codeBody: code,
+    clarityVersion: 2,
+    publicKey,
+    fee: 0n,
+    nonce: 0n,
+    network: STACKS_TESTNET,
+  });
+  const preview = await simulation.buildTransactionPreview(
+    "stx_signTransaction",
+    { transaction: serializeTransaction(tx), network: "testnet" },
+    { account, walletName: "Preview Wallet" }
+  );
+  const fields = Object.fromEntries(preview.fields.map((item) => [item.label, item.value]));
+  assert.equal(fields["Type"], "Contract deployment");
+  assert.equal(fields["Contract Name"], "versioned-preview");
+  assert.equal(fields["Clarity version"], "Clarity 2");
+  assert.equal(fields["Contract code"], code);
+  assert.ok(!preview.warnings.some((warning) => /Unsupported transaction type|Blind signing/.test(warning)));
+});
+
+test("raw previews preserve Originator post-condition mode", async () => {
+  const tx = await makeUnsignedContractDeploy({
+    contractName: "originator-preview",
+    codeBody: "(define-public (hello) (ok true))",
+    publicKey,
+    fee: 0n,
+    nonce: 0n,
+    network: STACKS_TESTNET,
+    postConditionMode: PostConditionMode.Originator,
+  });
+  const preview = await simulation.buildTransactionPreview(
+    "stx_signTransaction",
+    { transaction: serializeTransaction(tx), network: "testnet" },
+    { account, walletName: "Preview Wallet" }
+  );
+  const postConditions = preview.fields.find((item) => item.label === "Post-conditions");
+  assert.equal(postConditions.sub, "Mode: Originator");
+  assert.ok(preview.warnings.some((warning) => /asset transfers between principals other than the originator/.test(warning)));
+});
+
+test("unsupported raw transaction payloads produce a warning", async () => {
+  const tx = await makeUnsignedContractDeploy({
+    contractName: "unsupported-preview",
+    codeBody: "(define-public (hello) (ok true))",
+    publicKey,
+    fee: 0n,
+    nonce: 0n,
+    network: STACKS_TESTNET,
+  });
+  tx.payload = createPoisonPayload();
+  const preview = await simulation.buildTransactionPreview(
+    "stx_signTransaction",
+    { transaction: serializeTransaction(tx), network: "testnet" },
+    { account, walletName: "Preview Wallet" }
+  );
+  const fields = Object.fromEntries(preview.fields.map((item) => [item.label, item.value]));
+  assert.equal(fields["Type"], "Unsupported transaction");
+  assert.ok(preview.warnings.some((warning) => /Unsupported transaction type/.test(warning)));
+});
+
+test("contract call previews preserve Originator post-condition mode", async () => {
+  const preview = await simulation.buildTransactionPreview(
+    "stx_callContract",
+    {
+      contract: `${address}.preview-contract`,
+      functionName: "hello",
+      postConditionMode: "originator",
+      network: "testnet",
+    },
+    { account, walletName: "Preview Wallet" }
+  );
+  const postConditions = preview.fields.find((item) => item.label === "Post-conditions");
+  assert.equal(postConditions.sub, "Mode: Originator");
+  assert.ok(preview.warnings.some((warning) => /asset transfers between principals other than the originator/.test(warning)));
+  assert.equal(preview.simulation?.postConditionMode, "originator");
+});
+
+test("invalid post-condition modes are rejected", async () => {
+  await assert.rejects(
+    () => simulation.buildTransactionPreview(
+      "stx_callContract",
+      {
+        contract: `${address}.preview-contract`,
+        functionName: "hello",
+        postConditionMode: "invalid",
+        network: "testnet",
+      },
+      { account, walletName: "Preview Wallet" }
+    ),
+    /Post-condition mode must be allow, deny, or originator/
+  );
 });

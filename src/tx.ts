@@ -69,7 +69,11 @@ export function parsePostConditions(values: unknown): any[] {
 }
 
 export function parsePostConditionMode(value: unknown): PostConditionMode {
-  return value === "allow" ? PostConditionMode.Allow : PostConditionMode.Deny;
+  if (value === undefined || value === null || value === "") return PostConditionMode.Deny;
+  if (value === "allow" || value === PostConditionMode.Allow) return PostConditionMode.Allow;
+  if (value === "deny" || value === PostConditionMode.Deny) return PostConditionMode.Deny;
+  if (value === "originator" || value === PostConditionMode.Originator) return PostConditionMode.Originator;
+  throw new Error("Post-condition mode must be allow, deny, or originator");
 }
 
 export function parseNftAssetIdentifier(value: unknown) {

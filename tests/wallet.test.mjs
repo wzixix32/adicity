@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getAddressFromPrivateKey } from "@stacks/transactions";
+import { getAddressFromPrivateKey, privateKeyToPublic, publicKeyToHex } from "@stacks/transactions";
 import { base58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha256";
 import { argon2TestPlugin } from "./argon2-test-stub.mjs";
@@ -44,8 +44,10 @@ const PASSWORD = "Testpass123!";
 const WRONG = "Wrongpass123!";
 const NEW_PASSWORD = "Newpass456!";
 const DEFAULT_PATH = "m/44'/5757'/0'/0/0";
-const PRIVATE_KEY = "11".repeat(32) + "01";
+const PRIVATE_SECRET = "11".repeat(32);
+const PRIVATE_KEY = `${PRIVATE_SECRET}01`;
 const PRIVATE_ADDRESS = getAddressFromPrivateKey(PRIVATE_KEY, "testnet");
+const UNCOMPRESSED_PRIVATE_ADDRESS = getAddressFromPrivateKey(PRIVATE_SECRET, "testnet");
 
 function wifFor(privateKey, version, compressed) {
   const secret = Uint8Array.from(Buffer.from(privateKey.slice(0, 64), "hex"));
@@ -272,13 +274,36 @@ test("private-key accounts are isolated from mnemonic wallets", async () => {
   assert.equal(view.privateAccounts.length, 0);
 });
 
-test("private keys can be imported from WIF", async () => {
-  for (const [version, compressed] of [[0x80, true], [0xef, false]]) {
+test("private keys preserve compressed and uncompressed forms", async () => {
+  assert.notEqual(PRIVATE_ADDRESS, UNCOMPRESSED_PRIVATE_ADDRESS);
+
+  await resetStorage();
+  const uncompressedHex = await wallet.createVaultFromPrivateKey(PRIVATE_SECRET, PASSWORD, "testnet", "Uncompressed Hex");
+  assert.equal(uncompressedHex.address, UNCOMPRESSED_PRIVATE_ADDRESS);
+  assert.equal(uncompressedHex.publicKey, publicKeyToHex(privateKeyToPublic(PRIVATE_SECRET)));
+  assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_SECRET);
+  const credentials = await wallet.getSigningCredentials(PASSWORD);
+  assert.equal(credentials.address, UNCOMPRESSED_PRIVATE_ADDRESS);
+  assert.equal(credentials.privateKey, PRIVATE_SECRET);
+  assert.equal(credentials.publicKey, publicKeyToHex(privateKeyToPublic(PRIVATE_SECRET)));
+
+  await resetStorage();
+  const compressedHex = await wallet.createVaultFromPrivateKey(PRIVATE_KEY, PASSWORD, "testnet", "Compressed Hex");
+  assert.equal(compressedHex.address, PRIVATE_ADDRESS);
+  assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
+
+  for (const [version, compressed, expectedKey, expectedAddress] of [
+    [0x80, true, PRIVATE_KEY, PRIVATE_ADDRESS],
+    [0x80, false, PRIVATE_SECRET, UNCOMPRESSED_PRIVATE_ADDRESS],
+    [0xef, true, PRIVATE_KEY, PRIVATE_ADDRESS],
+    [0xef, false, PRIVATE_SECRET, UNCOMPRESSED_PRIVATE_ADDRESS],
+  ]) {
     await resetStorage();
     const wif = wifFor(PRIVATE_KEY, version, compressed);
     const imported = await wallet.createVaultFromPrivateKey(wif, PASSWORD, "testnet", "Imported WIF");
-    assert.equal(imported.address, PRIVATE_ADDRESS);
-    assert.equal(await wallet.exportPrivateKey(PASSWORD), PRIVATE_KEY);
+    assert.equal(imported.address, expectedAddress);
+    assert.equal(imported.publicKey, publicKeyToHex(privateKeyToPublic(expectedKey)));
+    assert.equal(await wallet.exportPrivateKey(PASSWORD), expectedKey);
   }
   await resetStorage();
   const valid = wifFor(PRIVATE_KEY, 0x80, true);

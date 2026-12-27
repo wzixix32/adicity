@@ -2,6 +2,7 @@ import {
   Cl,
   Pc,
   PostConditionMode,
+  PayloadType,
   addressFromVersionHash,
   addressToString,
   cvToString,
@@ -10,7 +11,6 @@ import {
   fetchAbi,
   fetchNonce,
   isContractCallPayload,
-  isSmartContractPayload,
   isTokenTransferPayload,
   makeUnsignedContractCall,
   makeUnsignedContractDeploy,
@@ -140,8 +140,16 @@ function clarityText(value: any, entries: AddressBookEntry[]): string {
   return cvToString(value, "hex");
 }
 
-function describePostConditionMode(mode: "allow" | "deny"): string {
-  return mode === "allow" ? "Allow" : "Deny";
+function describePostConditionMode(mode: ClarityPostConditionMode): string {
+  if (mode === "allow") return "Allow";
+  if (mode === "originator") return "Originator";
+  return "Deny";
+}
+
+function postConditionModeWarning(mode: ClarityPostConditionMode): string | undefined {
+  if (mode === "allow") return "Post-condition mode allows the contract to move any of your assets.";
+  if (mode === "originator") return "Post-condition mode allows asset transfers between principals other than the originator.";
+  return undefined;
 }
 
 function formatPostCondition(postCondition: any, entries: AddressBookEntry[], tokens?: Map<string, TokenSummary>): string {
@@ -501,7 +509,7 @@ async function previewContractCall(params: any, account: PublicAccount, fields: 
   const functionName = String(params?.functionName ?? "");
   const args = parseRequestArgs(params?.functionArgs);
   const postConditions = parsePostConditions(params?.postConditions);
-  const mode = parsePostConditionMode(params?.postConditionMode);
+  const mode = clarityPostConditionMode(parsePostConditionMode(params?.postConditionMode));
   const [abi, fee, tokenMap] = await Promise.all([
     loadContractAbi(contractAddress, contractName, account.network),
     estimatePreviewFee("stx_callContract", params, account, stacksNetwork, options),
@@ -510,10 +518,11 @@ async function previewContractCall(params: any, account: PublicAccount, fields: 
   fields.push(field("Contract", String(params?.contract ?? ""), { mono: true }));
   if (functionName) fields.push(field("Function", functionName));
   fields.push(field("Arguments", argumentLines(args, abiArgsFor(abi, functionName), entries), { multiline: true }));
-  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode === PostConditionMode.Allow ? "allow" : "deny")}` }));
+  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
   if (fee.field) fields.push(fee.field);
   warnings.push(...fee.warnings);
-  if (mode === PostConditionMode.Allow) warnings.push("Post-condition mode allows the contract to move any of your assets.");
+  const modeWarning = postConditionModeWarning(mode);
+  if (modeWarning) warnings.push(modeWarning);
   return fee.previewFee;
 }
 
@@ -557,11 +566,37 @@ function rawPostConditionsFromTransaction(tx: any): any[] {
   }).filter(Boolean);
 }
 
+type ContractDeploymentPayload = {
+  payloadType: PayloadType.SmartContract | PayloadType.VersionedSmartContract;
+  contractName?: { content?: string };
+  codeBody?: { content?: string };
+  clarityVersion?: unknown;
+};
+
+function isContractDeploymentPayload(payload: any): payload is ContractDeploymentPayload {
+  return payload?.payloadType === PayloadType.SmartContract || payload?.payloadType === PayloadType.VersionedSmartContract;
+}
+
+const CLARITY_VERSION_NAMES: Record<number, string> = {
+  1: "Clarity 1",
+  2: "Clarity 2",
+  3: "Clarity 3",
+  4: "Clarity 4",
+  5: "Clarity 5",
+  6: "Clarity 6",
+};
+
+function clarityVersionLabel(value: unknown): string {
+  const version = Number(value);
+  if (Number.isInteger(version) && CLARITY_VERSION_NAMES[version]) return CLARITY_VERSION_NAMES[version];
+  return Number.isFinite(version) ? `Clarity ${version}` : String(value ?? "");
+}
+
 function transactionPayloadTitle(tx: any): string {
   if (isTokenTransferPayload(tx.payload)) return "STX transfer";
   if (isContractCallPayload(tx.payload)) return "Contract call";
-  if (isSmartContractPayload(tx.payload)) return "Contract deployment";
-  return "Transaction";
+  if (isContractDeploymentPayload(tx.payload)) return "Contract deployment";
+  return "Unsupported transaction";
 }
 
 async function previewRawTransaction(raw: string, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork, sponsorSigning = false): Promise<void> {
@@ -602,18 +637,24 @@ async function previewRawTransaction(raw: string, account: PublicAccount, fields
     fields.push(field("Contract", `${contractAddress}.${contractName}`, { mono: true }));
     fields.push(field("Function", functionName));
     fields.push(field("Arguments", argumentLines(args, abiArgsFor(abi, functionName), entries), { multiline: true }));
-  } else if (isSmartContractPayload(payload)) {
+  } else if (isContractDeploymentPayload(payload)) {
     const contractName = String(payload.contractName?.content ?? "");
     const code = String(payload.codeBody?.content ?? "");
     fields.push(field("Contract Name", contractName));
+    if (payload.payloadType === PayloadType.VersionedSmartContract) {
+      fields.push(field("Clarity version", clarityVersionLabel(payload.clarityVersion)));
+    }
     fields.push(field("Code Size", `${new TextEncoder().encode(code).length} bytes`));
     fields.push(field("Contract code", code, { mono: true, multiline: true }));
+  } else {
+    warnings.push("Unsupported transaction type. Review the raw request before signing.");
   }
   const postConditions = rawPostConditionsFromTransaction(tx);
   const tokenMap = await loadPostConditionTokens(postConditions, account, account.network);
-  const mode = tx.postConditionMode === PostConditionMode.Allow ? "allow" : "deny";
+  const mode = clarityPostConditionMode(tx.postConditionMode as PostConditionMode);
   fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
-  if (mode === "allow") warnings.push("Post-condition mode allows the contract to move any of your assets.");
+  const modeWarning = postConditionModeWarning(mode);
+  if (modeWarning) warnings.push(modeWarning);
 }
 
 async function previewSignTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork): Promise<void> {

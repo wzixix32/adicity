@@ -301,6 +301,8 @@ export function parseDerivationPath(path: string): ParsedDerivationPath {
 function normalizePrivateKey(value: string): string {
   const trimmed = value.trim();
   const raw = trimmed.replace(/^0x/i, "").toLowerCase();
+  // Preserve the compressed/uncompressed form. A 66-character hex key ends in
+  // 01; WIF encodes the same flag as an extra 01 byte in a 34-byte payload.
   if (!/^[0-9a-f]{64}(01)?$/.test(raw)) {
     let payload: Uint8Array;
     try {
@@ -318,9 +320,9 @@ function normalizePrivateKey(value: string): string {
       throw new WalletError("INVALID_PRIVATE_KEY", "Invalid Stacks private key");
     }
     const secret = Array.from(payload.slice(1, 33), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${secret}01`;
+    return payload.length === 34 ? `${secret}01` : secret;
   }
-  return raw.length === 64 ? `${raw}01` : raw;
+  return raw;
 }
 
 function derivePrivateKey(mnemonic: string, path: string): string {
