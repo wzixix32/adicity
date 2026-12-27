@@ -1,6 +1,7 @@
 import { deserializeCV } from "@stacks/transactions";
 import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
 import { type SUPPORTED_METHODS } from "./methods";
+import { ProviderError, PROVIDER_ERROR_CODES } from "./provider-errors";
 import { readSponsorTransactionHex } from "./sponsored";
 import {
   parseCustomFee,
@@ -281,7 +282,7 @@ function parseSignHash(rawParams: unknown): StxSignHashParams {
   return params as unknown as StxSignHashParams;
 }
 
-export function parseProviderRequest(method: string, rawParams: unknown): ProviderRequest {
+function parseProviderRequestChecked(method: string, rawParams: unknown): ProviderRequest {
   switch (method) {
     case "getInfo":
       return { method, params: {} };
@@ -310,6 +311,15 @@ export function parseProviderRequest(method: string, rawParams: unknown): Provid
     case "stx_signHash":
       return { method, params: parseSignHash(rawParams) };
     default:
-      throw new Error(`Unsupported method: ${method}`);
+      throw new ProviderError(PROVIDER_ERROR_CODES.METHOD_NOT_FOUND, `Unsupported method: ${method}`);
+  }
+}
+
+export function parseProviderRequest(method: string, rawParams: unknown): ProviderRequest {
+  try {
+    return parseProviderRequestChecked(method, rawParams);
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
+    throw new ProviderError(PROVIDER_ERROR_CODES.INVALID_PARAMS, error instanceof Error ? error.message : String(error));
   }
 }

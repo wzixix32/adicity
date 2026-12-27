@@ -95,6 +95,7 @@ def start_request(driver, method, params):
           (error) => {
             window.__adicitySmokeResult = {
               ok: false,
+              errorCode: error && typeof error === "object" ? error.code : undefined,
               error: String((error && error.message) || error),
             };
           }
@@ -188,6 +189,12 @@ def main():
             lambda d: d.execute_script("return Boolean(window.AdicityProvider && window.AdicityProvider.request)")
         )
 
+        start_request(driver, "stx_signMessage", {"message": "smoke", "network": "testnet"})
+        result = wait_result(driver)
+        if result.get("ok") or result.get("errorCode") != 4100:
+            raise AssertionError(f"unconnected signMessage was not unauthorized: {result}")
+        print("UNAUTHORIZED_OK", flush=True)
+
         start_request(driver, "getAddresses", {})
         approval = find_approval(driver)
         wait.until(EC.presence_of_element_located((By.ID, "approve")))
@@ -202,6 +209,18 @@ def main():
         if not addresses or not str(addresses[0].get("address", "")).startswith("ST"):
             raise AssertionError(f"unexpected addresses: {addresses}")
         print("CONNECT_OK", flush=True)
+
+        start_request(driver, "stx_transferStx", {"recipient": "not-an-address", "amount": "1", "network": "testnet"})
+        result = wait_result(driver)
+        if result.get("ok") or result.get("errorCode") != -32602:
+            raise AssertionError(f"invalid request did not report invalid params: {result}")
+        print("INVALID_PARAMS_OK", flush=True)
+
+        start_request(driver, "stx_notARealMethod", {})
+        result = wait_result(driver)
+        if result.get("ok") or result.get("errorCode") != -32601:
+            raise AssertionError(f"unknown method did not report method not found: {result}")
+        print("METHOD_NOT_FOUND_OK", flush=True)
 
         start_request(driver, "stx_signMessage", {"message": "smoke", "network": "testnet"})
         approval = find_approval(driver)
@@ -227,6 +246,11 @@ def main():
         driver.find_element(By.ID, "reject").click()
         wait_closed(driver, approval)
         print("BLIND_SIGN_WARNING_OK", flush=True)
+        driver.switch_to.window(page_handle)
+        result = wait_result(driver)
+        if result.get("ok") or result.get("errorCode") != 4001:
+            raise AssertionError(f"rejected request did not report user rejection: {result}")
+        print("USER_REJECTION_OK", flush=True)
         print("APPROVAL_SMOKE_OK", flush=True)
     except Exception:
         if driver is not None:

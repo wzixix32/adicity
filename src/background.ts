@@ -13,7 +13,8 @@ import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-p
 import { handleRemoteFetch } from "./remote-fetch";
 import { senderOrigin } from "./sender-origin";
 import { approvalFeeForMethod, createApprovalQuote, type ApprovalQuote } from "./approval-quote";
-import { parseProviderRequest } from "./provider-params";
+import { ProviderError, PROVIDER_ERROR_CODES, providerErrorPayload } from "./provider-errors";
+import { parseProviderRequest, type ProviderRequest } from "./provider-params";
 import {
   callContract,
   deployContract,
@@ -52,6 +53,7 @@ type ApprovalResult = {
 };
 type PendingApproval = {
   method: string;
+  request: ProviderRequest;
   params: Record<string, unknown>;
   origin: string;
   context?: ApprovalContext;
@@ -99,7 +101,7 @@ async function hydrateApprovalContext(pending: PendingApproval): Promise<Approva
   const context = await approvalContextOrUndefined();
   if (!context) return undefined;
   if (APPROVAL_METHODS.has(pending.method) && !(await hasConnectedSitePermission(pending.origin, context.account))) {
-    throw new Error("Site is not connected to the active account");
+    throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Site is not connected to the active account");
   }
   pending.context = context;
   return context;
@@ -108,7 +110,10 @@ async function hydrateApprovalContext(pending: PendingApproval): Promise<Approva
 async function assertActiveApprovalContext(context: ApprovalContext): Promise<void> {
   const active = await getActiveAccount();
   if (!matchesActiveApprovalContext(active, context)) {
-    throw new Error("Active account changed. Reopen the request to approve the current account.");
+    throw new ProviderError(
+      PROVIDER_ERROR_CODES.UNAUTHORIZED,
+      "Active account changed. Reopen the request to approve the current account."
+    );
   }
 }
 
@@ -150,17 +155,17 @@ function rejectApproval(id: string, error: Error, closeWindow = false): boolean 
 }
 
 function assertApprovalRequestAllowed(origin: string): void {
-  if (!origin) throw new Error("Unable to determine site origin");
+  if (!origin) throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Unable to determine site origin");
   const now = Date.now();
   const recent = (approvalRequestsByOrigin.get(origin) ?? []).filter((timestamp) => now - timestamp < APPROVAL_RATE_WINDOW_MS);
   if (recent.length >= MAX_APPROVAL_REQUESTS_PER_MINUTE) {
-    throw new Error("Too many approval requests. Try again shortly.");
+    throw new ProviderError(PROVIDER_ERROR_CODES.PROVIDER_BUSY, "Too many approval requests. Try again shortly.");
   }
   if ([...pendingApprovals.values()].some((pending) => pending.origin === origin)) {
-    throw new Error("An approval request is already open for this site");
+    throw new ProviderError(PROVIDER_ERROR_CODES.PROVIDER_BUSY, "An approval request is already open for this site");
   }
   if (pendingApprovals.size >= MAX_PENDING_APPROVALS) {
-    throw new Error("Too many approval requests are open");
+    throw new ProviderError(PROVIDER_ERROR_CODES.PROVIDER_BUSY, "Too many approval requests are open");
   }
   recent.push(now);
   approvalRequestsByOrigin.set(origin, recent);
@@ -172,7 +177,11 @@ async function rejectStaleApprovalContexts(): Promise<void> {
   if (!active) return;
   for (const [id, pending] of [...pendingApprovals]) {
     if (!pending.context || matchesActiveApprovalContext(active, pending.context)) continue;
-    rejectApproval(id, new Error("Active account changed. Reopen the request to approve the current account."), true);
+    rejectApproval(
+      id,
+      new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Active account changed. Reopen the request to approve the current account."),
+      true
+    );
   }
 }
 
@@ -180,7 +189,7 @@ browser.windows.onRemoved.addListener((windowId) => {
   for (const [id, pending] of pendingApprovals) {
     if (pending.windowId !== windowId) continue;
     pendingApprovals.delete(id);
-    pending.reject(new Error("Approval window was closed"));
+    pending.reject(new ProviderError(PROVIDER_ERROR_CODES.USER_REJECTED, "Approval window was closed"));
     break;
   }
 });
@@ -200,6 +209,7 @@ async function credentialsFor(requested: unknown, password: unknown, context: Ap
 
 function requestApproval(
   method: string,
+  request: ProviderRequest,
   params: Record<string, unknown>,
   origin: string,
   context?: ApprovalContext
@@ -211,7 +221,7 @@ function requestApproval(
   }
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
-    pendingApprovals.set(id, { method, params, origin, context, quotes: new Map(), resolve, reject });
+    pendingApprovals.set(id, { method, request, params, origin, context, quotes: new Map(), resolve, reject });
     browser.windows
       .create({
         url: browser.runtime.getURL(`approval.html?id=${encodeURIComponent(id)}`),
@@ -232,7 +242,7 @@ function requestApproval(
         rejectApproval(id, error instanceof Error ? error : new Error(String(error)));
       });
     setTimeout(() => {
-      rejectApproval(id, new Error("Approval timed out"), true);
+      rejectApproval(id, new ProviderError(PROVIDER_ERROR_CODES.PROVIDER_BUSY, "Approval timed out"), true);
     }, APPROVAL_TIMEOUT_MS);
   });
 }
@@ -240,35 +250,37 @@ function requestApproval(
 async function handleProvider(method: string, rawParams: unknown, origin = "") {
   if (method === "getInfo") return { name: "Adicity", version: VERSION };
   if (method === "supportedMethods") return [...SUPPORTED_METHODS];
-  if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) throw new Error(`Unsupported method: ${method}`);
+  if (!(SUPPORTED_METHODS as readonly string[]).includes(method)) {
+    throw new ProviderError(PROVIDER_ERROR_CODES.METHOD_NOT_FOUND, `Unsupported method: ${method}`);
+  }
   let request = parseProviderRequest(method, rawParams);
   let params = request.params as unknown as Record<string, unknown>;
 
   let context = await approvalContextOrUndefined();
   let signingCredentials: SigningCredentials | undefined;
-  if (!context && !(await hasVault())) throw new Error("No active account");
+  if (!context && !(await hasVault())) throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "No active account");
   if (APPROVAL_METHODS.has(method)) {
     if (context && !(await hasConnectedSitePermission(origin, context.account))) {
-      throw new Error("Site is not connected to the active account");
+      throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Site is not connected to the active account");
     }
-    const approval = await requestApproval(method, params, origin, context);
+    const approval = await requestApproval(method, request, params, origin, context);
     context = approval.context;
     signingCredentials = approval.credentials;
     const overrides = approval.overrides;
     params = { ...params, ...overrides };
     request = parseProviderRequest(method, params);
     if (!(await hasConnectedSitePermission(origin, context.account))) {
-      throw new Error("Site connection was revoked");
+      throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Site connection was revoked");
     }
   }
   if (CONNECT_METHODS.has(method)) {
     if (!context || !(await hasConnectedSitePermission(origin, context.account))) {
-      const approval = await requestApproval(method, params, origin, context);
+      const approval = await requestApproval(method, request, params, origin, context);
       context = approval.context;
       await addConnectedSitePermission(origin, context.account);
     }
   }
-  if (!context) throw new Error("No active account");
+  if (!context) throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "No active account");
   switch (request.method) {
     case "stx_getAddresses":
     case "getAddresses": {
@@ -302,10 +314,8 @@ async function handleProvider(method: string, rawParams: unknown, origin = "") {
       return signTx(request.params, signingCredentials);
     case "stx_sponsorTransaction":
       return sponsorTx(request.params, signingCredentials);
-    case "getInfo":
-      throw new Error(`Unsupported method: ${method}`);
     default:
-      throw new Error(`Unsupported method: ${method}`);
+      throw new ProviderError(PROVIDER_ERROR_CODES.METHOD_NOT_FOUND, `Unsupported method: ${method}`);
   }
 }
 
@@ -350,7 +360,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!pending) throw new Error("Approval request not found or expired");
         if (!APPROVAL_METHODS.has(pending.method)) throw new Error("Preview is not available for this request");
         if (!pending.context) throw new Error("Approval account context is missing");
-        const preview = await buildTransactionPreview(pending.method, pending.params, {
+        const preview = await buildTransactionPreview(pending.request.method, pending.request.params, {
           fee: typeof message.fee === "string" && message.fee ? message.fee : undefined,
           feePriority: ["low", "standard", "high"].includes(message.feePriority) ? message.feePriority : undefined,
           account: pending.context.account,
@@ -400,28 +410,24 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const pending = pendingApprovals.get(message.id);
         if (!pending) throw new Error("Approval request not found or expired");
         pendingApprovals.delete(message.id);
-        pending.reject(new Error("User rejected the request"));
+        pending.reject(new ProviderError(PROVIDER_ERROR_CODES.USER_REJECTED, "User rejected the request"));
         sendResponse({ ok: true });
         return;
       }
       if (message?.type === "ADICITY_RPC") {
         try {
           const origin = senderOrigin(sender);
-          if (!origin) throw new Error("Unable to determine site origin");
+          if (!origin) throw new ProviderError(PROVIDER_ERROR_CODES.UNAUTHORIZED, "Unable to determine site origin");
           const result = await handleProvider(message.method, message.params || {}, origin);
           sendResponse({ result });
         } catch (error) {
-          sendResponse(
-            error instanceof Error
-              ? { error: { code: -32603, message: error.message } }
-              : { error: { code: -32603, message: String(error) } }
-          );
+          sendResponse({ error: providerErrorPayload(error) });
         }
         return;
       }
       throw new Error("Unknown message");
     } catch (error) {
-      sendResponse({ error: { code: -32603, message: error instanceof Error ? error.message : String(error) } });
+      sendResponse({ error: providerErrorPayload(error) });
     }
   })();
   return true;

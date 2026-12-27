@@ -111,3 +111,18 @@ test("unknown methods and non-object params are rejected", () => {
   assert.throws(() => parseProviderRequest("stx_signMessage", [1]), /Invalid request parameters/);
   assert.throws(() => parseProviderRequest("stx_signMessage", null), /Invalid message/);
 });
+
+test("provider request errors carry protocol codes", () => {
+  assert.throws(
+    () => parseProviderRequest("stx_transferStx", { recipient: "bad", amount: "1" }),
+    (error) => error.code === -32602 && /Invalid Stacks recipient address/.test(error.message)
+  );
+  assert.throws(
+    () => parseProviderRequest("stx_unknown", {}),
+    (error) => error.code === -32601 && /Unsupported method: stx_unknown/.test(error.message)
+  );
+  assert.throws(
+    () => parseProviderRequest("stx_callContract", { contract, functionName: "hello", postConditionMode: "bogus" }),
+    (error) => error.code === -32602 && /Post-condition mode must be allow, deny, or originator/.test(error.message)
+  );
+});
