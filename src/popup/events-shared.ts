@@ -6,7 +6,10 @@ import { showToast } from "./ui";
  * @param {HTMLElement} list
  * @param {{ contract: string, assetName: string, subtitle: string, failureKey: string, onAdd: () => Promise<void> }} option
  */
-export function appendSuggestionRow(list: HTMLElement, option: { contract: string, assetName: string, subtitle: string, failureKey: string, onAdd: () => Promise<void> }) {
+export function appendSuggestionRow(
+  list: HTMLElement,
+  option: { contract: string; assetName: string; subtitle: string; failureKey: string; onAdd: () => Promise<void> }
+) {
   const row = document.createElement("button");
   row.type = "button";
   row.className = "token-row token-row-clickable suggestion-row";

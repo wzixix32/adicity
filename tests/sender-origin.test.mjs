@@ -13,7 +13,10 @@ const { senderOrigin } = createRequire(import.meta.url)(outfile);
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 test("sender origin prefers the sending frame over the top-level tab", () => {
-  assert.equal(senderOrigin({ origin: "https://frame.example", url: "https://frame.example/path", tab: { url: "https://tab.example/" } }), "https://frame.example");
+  assert.equal(
+    senderOrigin({ origin: "https://frame.example", url: "https://frame.example/path", tab: { url: "https://tab.example/" } }),
+    "https://frame.example"
+  );
   assert.equal(senderOrigin({ url: "https://frame.example/path", tab: { url: "https://tab.example/" } }), "https://frame.example");
   assert.equal(senderOrigin({ tab: { url: "https://tab.example/path" } }), "https://tab.example");
 });

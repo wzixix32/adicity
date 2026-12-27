@@ -25,9 +25,15 @@ function memoryArea() {
       if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
       return {};
     },
-    async set(items) { for (const [key, value] of Object.entries(items)) data.set(key, value); },
-    async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key); },
-    async clear() { data.clear(); },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    async remove(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -109,11 +115,12 @@ test("signing a hash displays a blind-signing warning", async () => {
 
 test("invalid site nonces are rejected before approval", async () => {
   await assert.rejects(
-    () => simulation.buildTransactionPreview(
-      "stx_transferStx",
-      { recipient: address, amount: "1000", nonce: "not-a-nonce", network: "testnet" },
-      { account, walletName: "Preview Wallet" }
-    ),
+    () =>
+      simulation.buildTransactionPreview(
+        "stx_transferStx",
+        { recipient: address, amount: "1000", nonce: "not-a-nonce", network: "testnet" },
+        { account, walletName: "Preview Wallet" }
+      ),
     /Nonce must be a non-negative integer/
   );
 });
@@ -220,16 +227,17 @@ test("contract call previews preserve Originator post-condition mode", async () 
 
 test("invalid post-condition modes are rejected", async () => {
   await assert.rejects(
-    () => simulation.buildTransactionPreview(
-      "stx_callContract",
-      {
-        contract: `${address}.preview-contract`,
-        functionName: "hello",
-        postConditionMode: "invalid",
-        network: "testnet",
-      },
-      { account, walletName: "Preview Wallet" }
-    ),
+    () =>
+      simulation.buildTransactionPreview(
+        "stx_callContract",
+        {
+          contract: `${address}.preview-contract`,
+          functionName: "hello",
+          postConditionMode: "invalid",
+          network: "testnet",
+        },
+        { account, walletName: "Preview Wallet" }
+      ),
     /Post-condition mode must be allow, deny, or originator/
   );
 });

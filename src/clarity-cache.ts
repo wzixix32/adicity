@@ -178,7 +178,7 @@ export class ClarityVfsCache {
     private readonly namespace: string,
     private readonly generation: string,
     files: CacheFileRecord[],
-    sources: CacheSourceRecord[],
+    sources: CacheSourceRecord[]
   ) {
     for (const record of files) this.files.set(record.path, record);
     for (const record of sources) this.sources.set(record.basePath, record);
@@ -281,7 +281,10 @@ export class ClarityVfsCache {
     }
     if (action === "vfs/writeFile") {
       const event = data as { path?: unknown; content?: ArrayLike<number> | string | null };
-      if (typeof event?.path !== "string" || (!Array.isArray(event.content) && !(event.content instanceof Uint8Array) && typeof event.content !== "string")) {
+      if (
+        typeof event?.path !== "string" ||
+        (!Array.isArray(event.content) && !(event.content instanceof Uint8Array) && typeof event.content !== "string")
+      ) {
         throw new Error("invalid write event");
       }
       this.write(event.path, contentToString(event.content));

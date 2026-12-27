@@ -1,6 +1,6 @@
 import { deserializeCV } from "@stacks/transactions";
 import { isValidContractName, isValidPrincipalOrContract, parseContract } from "./address";
-import { SUPPORTED_METHODS } from "./methods";
+import { type SUPPORTED_METHODS } from "./methods";
 import { readSponsorTransactionHex } from "./sponsored";
 import {
   parseCustomFee,
@@ -17,7 +17,7 @@ type AmountValue = string | number | bigint;
 type FeeValue = string | number | bigint;
 type NonceValue = string | number | bigint;
 
-export interface EmptyParams {}
+export type EmptyParams = Record<string, never>;
 
 export interface NetworkParams {
   network?: Network;
@@ -235,12 +235,7 @@ function parseDeployContract(rawParams: unknown): StxDeployContractParams {
   const params = paramsRecord(rawParams);
   validateFeeFields(params);
   validateNonce(params.nonce);
-  if (
-    typeof params.name !== "string" ||
-    !params.name ||
-    typeof params.clarityCode !== "string" ||
-    !params.clarityCode
-  ) {
+  if (typeof params.name !== "string" || !params.name || typeof params.clarityCode !== "string" || !params.clarityCode) {
     throw new Error("Contract name and code are required");
   }
   if (!isValidContractName(params.name)) throw new Error("Invalid contract name");
@@ -257,12 +252,7 @@ function parseSignMessage(rawParams: unknown): StxSignMessageParams {
 function parseSignStructuredMessage(rawParams: unknown): StxSignStructuredMessageParams {
   const params = paramsRecord(rawParams);
   validateNetwork(params.network);
-  if (
-    typeof params.domain !== "string" ||
-    !params.domain ||
-    typeof params.message !== "string" ||
-    !params.message
-  ) {
+  if (typeof params.domain !== "string" || !params.domain || typeof params.message !== "string" || !params.message) {
     throw new Error("Structured message and domain are required");
   }
   return params as unknown as StxSignStructuredMessageParams;
@@ -273,14 +263,14 @@ function parseSignTransaction(rawParams: unknown): StxSignTransactionParams {
   validateNetwork(params.network);
   const raw = params.transaction || params.txHex;
   if (typeof raw !== "string" || !raw.trim()) throw new Error("Missing transaction");
-  return params as unknown as StxSignTransactionParams;
+  return params;
 }
 
 function parseSponsorTransaction(rawParams: unknown): StxSponsorTransactionParams {
   const params = paramsRecord(rawParams);
   validateFeeFields(params);
   readSponsorTransactionHex(params);
-  return params as unknown as StxSponsorTransactionParams;
+  return params;
 }
 
 function parseSignHash(rawParams: unknown): StxSignHashParams {

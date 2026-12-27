@@ -55,9 +55,7 @@ function parseAssetIdentifier(identifier: string, network: Network) {
 }
 
 function sortHoldings<T extends { contract: string; assetName: string }>(items: T[]): T[] {
-  return items.sort(
-    (left, right) => left.assetName.localeCompare(right.assetName) || left.contract.localeCompare(right.contract)
-  );
+  return items.sort((left, right) => left.assetName.localeCompare(right.assetName) || left.contract.localeCompare(right.contract));
 }
 
 /**

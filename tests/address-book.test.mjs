@@ -50,7 +50,10 @@ test("adds, validates, deduplicates, and sorts address-book entries", async () =
   assert.equal(added[0].network, "testnet");
   await addressBook.saveAddressBookEntry({ name: "Amy", address: MAINNET_ADDRESS });
   const entries = await addressBook.getAddressBookEntries();
-  assert.deepEqual(entries.map((entry) => entry.name), ["Amy", "Zed"]);
+  assert.deepEqual(
+    entries.map((entry) => entry.name),
+    ["Amy", "Zed"]
+  );
   assert.equal(entries[1].network, "testnet");
   await assert.rejects(() => addressBook.saveAddressBookEntry({ name: "", address: TESTNET_ADDRESS }), /Enter a name/);
   await assert.rejects(() => addressBook.saveAddressBookEntry({ name: "Bad", address: "SP_NOT_VALID" }), /Invalid Stacks address/);
@@ -64,9 +67,15 @@ test("edits an entry in place and rejects missing or duplicate edits", async () 
   assert.equal(edited.length, 1);
   assert.equal(edited[0].id, entry.id);
   assert.equal(edited[0].name, "After");
-  await assert.rejects(() => addressBook.saveAddressBookEntry({ id: "missing", name: "Nope", address: TESTNET_ADDRESS }), /Address not found/);
+  await assert.rejects(
+    () => addressBook.saveAddressBookEntry({ id: "missing", name: "Nope", address: TESTNET_ADDRESS }),
+    /Address not found/
+  );
   await addressBook.saveAddressBookEntry({ name: "Other", address: MAINNET_ADDRESS });
-  await assert.rejects(() => addressBook.saveAddressBookEntry({ id: entry.id, name: "Move", address: MAINNET_ADDRESS }), /Address already exists/);
+  await assert.rejects(
+    () => addressBook.saveAddressBookEntry({ id: entry.id, name: "Move", address: MAINNET_ADDRESS }),
+    /Address already exists/
+  );
 });
 
 test("sanitizes stored data and ignores corrupted or inconsistent entries", async () => {

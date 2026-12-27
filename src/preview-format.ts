@@ -61,9 +61,7 @@ function describeAddress(address: string, entries: AddressBookEntry[]): string {
 
 export function addressField(label: string, address: string, entries: AddressBookEntry[]): PreviewField {
   const name = addressBookName(entries, address);
-  return name
-    ? field(label, name, { sub: address, subMono: true })
-    : field(label, address, { mono: true });
+  return name ? field(label, name, { sub: address, subMono: true }) : field(label, address, { mono: true });
 }
 
 function clarityText(value: any, entries: AddressBookEntry[]): string {
@@ -96,9 +94,10 @@ export function formatPostCondition(postCondition: any, entries: AddressBookEntr
     const asset = String(postCondition.asset || "");
     const summary = tokens?.get(asset);
     const assetName = asset.split("::")[1] || "";
-    const amount = summary?.decimals !== undefined
-      ? formatTokenAmount(postCondition.amount, summary.decimals, { groupSeparator: true })
-      : String(postCondition.amount);
+    const amount =
+      summary?.decimals !== undefined
+        ? formatTokenAmount(postCondition.amount, summary.decimals, { groupSeparator: true })
+        : String(postCondition.amount);
     return `${actor} ${verb} ${amount} ${summary?.symbol || assetName} (${asset})`;
   }
   if (postCondition.type === "nft-postcondition") {
@@ -113,19 +112,23 @@ export async function loadPostConditionTokens(
   account: PublicAccount,
   network: Network
 ): Promise<Map<string, TokenSummary>> {
-  const assets = [...new Set(postConditions
-    .filter((item) => item?.type === "ft-postcondition" && typeof item.asset === "string")
-    .map((item) => String(item.asset)))].slice(0, 5);
-  const entries = await Promise.all(assets.map(async (asset) => {
-    const [contractPart] = asset.split("::");
-    if (!contractPart) return null;
-    try {
-      const { address, name } = parseContract(contractPart, network);
-      return [asset, await readTokenSummary(`${address}.${name}`, account.address, network)] as const;
-    } catch {
-      return null;
-    }
-  }));
+  const assets = [
+    ...new Set(
+      postConditions.filter((item) => item?.type === "ft-postcondition" && typeof item.asset === "string").map((item) => String(item.asset))
+    ),
+  ].slice(0, 5);
+  const entries = await Promise.all(
+    assets.map(async (asset) => {
+      const [contractPart] = asset.split("::");
+      if (!contractPart) return null;
+      try {
+        const { address, name } = parseContract(contractPart, network);
+        return [asset, await readTokenSummary(`${address}.${name}`, account.address, network)] as const;
+      } catch {
+        return null;
+      }
+    })
+  );
   return new Map(entries.filter((entry): entry is readonly [string, TokenSummary] => Boolean(entry)));
 }
 
@@ -155,7 +158,7 @@ export async function readTokenSummary(contract: string, owner: string, network:
 
 export async function loadContractAbi(contractAddress: string, contractName: string, network: Network): Promise<any | null> {
   try {
-    return await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) } as any);
+    return await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) });
   } catch {
     return null;
   }
@@ -185,13 +188,15 @@ function formatAbiType(type: any): string {
 
 export function argumentLines(values: any[], abiArgs: any[], entries: AddressBookEntry[]): string {
   if (!values.length) return "None";
-  return values.map((value, index) => {
-    const abiArg = abiArgs[index];
-    const name = abiArg?.name || `Argument ${index + 1}`;
-    const type = abiArg?.type ? formatAbiType(abiArg.type) : value?.type || "value";
-    const typeLabel = type.startsWith("(") ? type : `(${type})`;
-    return `${name} ${typeLabel}: ${clarityText(value, entries)}`;
-  }).join("\n");
+  return values
+    .map((value, index) => {
+      const abiArg = abiArgs[index];
+      const name = abiArg?.name || `Argument ${index + 1}`;
+      const type = abiArg?.type ? formatAbiType(abiArg.type) : value?.type || "value";
+      const typeLabel = type.startsWith("(") ? type : `(${type})`;
+      return `${name} ${typeLabel}: ${clarityText(value, entries)}`;
+    })
+    .join("\n");
 }
 
 export function parseRequestArgs(values: unknown): any[] {
@@ -215,7 +220,8 @@ function accountFields(account: PublicAccount): PreviewField[] {
 }
 
 export function commonFields(method: string, params: any, account: PublicAccount, walletName: string): PreviewField[] {
-  const title = method === "stx_signMessage" && params?.messageType === "structured" ? "Sign structured message" : METHOD_TITLES[method] || method;
+  const title =
+    method === "stx_signMessage" && params?.messageType === "structured" ? "Sign structured message" : METHOD_TITLES[method] || method;
   const fields: PreviewField[] = [field("Method", title)];
   if (walletName) fields.push(field("Wallet", walletName));
   fields.push(field("Network", networkLabel(account.network)));

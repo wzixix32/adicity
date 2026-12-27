@@ -44,7 +44,8 @@ export function readSponsorTransactionHex(params: any, expectedNetwork?: Network
     if (value.type !== SPONSOR_HANDOFF_TYPE) throw new Error("Unsupported sponsorship handoff type");
     if (value.version !== 1) throw new Error("Unsupported sponsorship handoff version");
     if (value.network !== "mainnet" && value.network !== "testnet") throw new Error("Invalid sponsorship handoff network");
-    if (expectedNetwork && value.network !== expectedNetwork) throw new Error("Sponsorship handoff network does not match the active account");
+    if (expectedNetwork && value.network !== expectedNetwork)
+      throw new Error("Sponsorship handoff network does not match the active account");
     if (typeof value.txHex !== "string" || !value.txHex.trim()) throw new Error("Sponsorship handoff is missing a transaction");
     if (raw !== undefined && raw !== null && normalizeHex(raw, "Transaction") !== value.txHex) {
       throw new Error("Transaction does not match the sponsorship handoff");

@@ -1,4 +1,3 @@
-
 export interface GatewayConfig {
   ipfs: string;
   arweave: string;

@@ -1,4 +1,11 @@
-import { getActiveAccount, getActiveWalletSummary, getSigningCredentialsForAddress, hasVault, type PublicAccount, type SigningCredentials } from "./wallet";
+import {
+  getActiveAccount,
+  getActiveWalletSummary,
+  getSigningCredentialsForAddress,
+  hasVault,
+  type PublicAccount,
+  type SigningCredentials,
+} from "./wallet";
 import { APPROVAL_METHODS, CONNECT_METHODS, SUPPORTED_METHODS } from "./methods";
 import { buildTransactionPreview } from "./simulation";
 import { SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
@@ -58,16 +65,16 @@ async function checkSessionExpiry() {
   const data = await browser.storage.session.get([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
   const expiresAt = data[SESSION_EXPIRES_KEY];
   const active = typeof expiresAt === "number" && Date.now() <= expiresAt && typeof data[SESSION_METADATA_KEY] === "string";
-  if (!active && ((SESSION_EXPIRES_KEY in data) || (SESSION_METADATA_KEY in data))) {
+  if (!active && (SESSION_EXPIRES_KEY in data || SESSION_METADATA_KEY in data)) {
     await browser.storage.session.remove([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
   }
 }
 
 browser.runtime.onInstalled.addListener(() => {
-  browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
+  void browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
 });
 browser.runtime.onStartup.addListener(() => {
-  browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
+  void browser.alarms?.create(ALARM_NAME, { periodInMinutes: 1 });
   void checkSessionExpiry();
 });
 browser.alarms?.onAlarm.addListener((alarm) => {
@@ -145,9 +152,7 @@ function rejectApproval(id: string, error: Error, closeWindow = false): boolean 
 function assertApprovalRequestAllowed(origin: string): void {
   if (!origin) throw new Error("Unable to determine site origin");
   const now = Date.now();
-  const recent = (approvalRequestsByOrigin.get(origin) ?? []).filter(
-    (timestamp) => now - timestamp < APPROVAL_RATE_WINDOW_MS
-  );
+  const recent = (approvalRequestsByOrigin.get(origin) ?? []).filter((timestamp) => now - timestamp < APPROVAL_RATE_WINDOW_MS);
   if (recent.length >= MAX_APPROVAL_REQUESTS_PER_MINUTE) {
     throw new Error("Too many approval requests. Try again shortly.");
   }
@@ -193,7 +198,12 @@ async function credentialsFor(requested: unknown, password: unknown, context: Ap
   return getSigningCredentialsForAddress(password, context.account.address, context.account.network);
 }
 
-function requestApproval(method: string, params: Record<string, unknown>, origin: string, context?: ApprovalContext): Promise<ApprovalResult> {
+function requestApproval(
+  method: string,
+  params: Record<string, unknown>,
+  origin: string,
+  context?: ApprovalContext
+): Promise<ApprovalResult> {
   try {
     assertApprovalRequestAllowed(origin);
   } catch (error) {
@@ -263,11 +273,13 @@ async function handleProvider(method: string, rawParams: unknown, origin = "") {
     case "stx_getAddresses":
     case "getAddresses": {
       const account = context.account;
-      const addresses = [{
-        address: account.address,
-        publicKey: account.publicKey,
-        derivationPath: account.path || "",
-      }];
+      const addresses = [
+        {
+          address: account.address,
+          publicKey: account.publicKey,
+          derivationPath: account.path || "",
+        },
+      ];
       return request.method === "getAddresses" ? { addresses } : addresses;
     }
     case "stx_transferStx":
@@ -298,7 +310,7 @@ async function handleProvider(method: string, rawParams: unknown, origin = "") {
 }
 
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  (async () => {
+  void (async () => {
     try {
       if (APPROVAL_PAGE_MESSAGE_TYPES.has(message?.type) && !isApprovalPageSender(sender)) {
         throw new Error("Unauthorized approval message");
@@ -399,7 +411,11 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const result = await handleProvider(message.method, message.params || {}, origin);
           sendResponse({ result });
         } catch (error) {
-          sendResponse(error instanceof Error ? { error: { code: -32603, message: error.message } } : { error: { code: -32603, message: String(error) } });
+          sendResponse(
+            error instanceof Error
+              ? { error: { code: -32603, message: error.message } }
+              : { error: { code: -32603, message: String(error) } }
+          );
         }
         return;
       }

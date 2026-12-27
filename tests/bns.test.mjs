@@ -75,10 +75,7 @@ test("extracts subdomain owners from inline BNSv2 zonefiles", () => {
   const owner = "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50";
   const fromArray = JSON.stringify({
     owner,
-    subdomains: [
-      { pay: { owner } },
-      { Team: { owner, bio: "Team payments" } },
-    ],
+    subdomains: [{ pay: { owner } }, { Team: { owner, bio: "Team payments" } }],
   });
   assert.deepEqual(Object.fromEntries(bns.parseBnsZonefileSubdomains(fromArray)), { pay: owner, team: owner });
   const fromObject = JSON.stringify({ subdomains: { pay: { owner } } });
@@ -90,11 +87,23 @@ test("rejects unsupported or malformed zonefile subdomain data", () => {
   assert.throws(() => bns.parseBnsZonefileSubdomains(external), /External BNS subdomain files are not supported/);
   assert.throws(() => bns.parseBnsZonefileSubdomains("not json"), /not valid JSON/);
   assert.equal(bns.parseBnsZonefileSubdomains(JSON.stringify({ subdomains: [] })).size, 0);
-  assert.throws(() => bns.parseBnsZonefileSubdomains(JSON.stringify({ owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" })), /does not contain subdomains/);
+  assert.throws(
+    () => bns.parseBnsZonefileSubdomains(JSON.stringify({ owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" })),
+    /does not contain subdomains/
+  );
   assert.throws(() => bns.parseBnsZonefileSubdomains(JSON.stringify({ subdomains: { pay: {} } })), /missing an owner/);
-  assert.throws(() => bns.parseBnsZonefileSubdomains(JSON.stringify({
-    subdomains: [{ pay: { owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" } }, { pay: { owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" } }],
-  })), /duplicate subdomain labels/);
+  assert.throws(
+    () =>
+      bns.parseBnsZonefileSubdomains(
+        JSON.stringify({
+          subdomains: [
+            { pay: { owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" } },
+            { pay: { owner: "SP21ZAPC0GE45J0ZQYV716MX89WRA2QR7YX2C1Y50" } },
+          ],
+        })
+      ),
+    /duplicate subdomain labels/
+  );
 });
 
 test("resolves a BNSv2 subdomain through the zonefile resolver", async () => {
@@ -130,13 +139,17 @@ test("resolves a BNSv2 subdomain through the zonefile resolver", async () => {
 
 test("surfaces zonefile resolver errors", async () => {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
-    okay: true,
-    result: cvToHex(Cl.error(Cl.uint(101n))),
-  }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        okay: true,
+        result: cvToHex(Cl.error(Cl.uint(101n))),
+      }),
+      {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }
+    );
   try {
     await assert.rejects(bns.resolveBnsSubdomain("pay.missing.btc", "mainnet"), /BNS zonefile not found/);
   } finally {

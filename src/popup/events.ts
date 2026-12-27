@@ -6,8 +6,6 @@ import { bindSettingsEvents } from "./events-settings";
 import { bindShellEvents } from "./events-shell";
 import { bindAddTokenEvents, bindTokenDetailEvents } from "./events-tokens";
 
-export { updateSendAvailable } from "./events-send-receive";
-
 /** Fallback arrow state for browsers without select:open. */
 export function bindSelectIndicators() {
   try {

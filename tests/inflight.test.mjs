@@ -16,9 +16,18 @@ test("reuses one promise for concurrent work with the same key", async () => {
   const map = new Map();
   let calls = 0;
   let release;
-  const gate = new Promise((resolve) => { release = resolve; });
-  const first = inflight.runInFlight(map, "key", async () => { calls += 1; await gate; return "first"; });
-  const second = inflight.runInFlight(map, "key", async () => { calls += 1; return "second"; });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const first = inflight.runInFlight(map, "key", async () => {
+    calls += 1;
+    await gate;
+    return "first";
+  });
+  const second = inflight.runInFlight(map, "key", async () => {
+    calls += 1;
+    return "second";
+  });
   assert.equal(first, second);
   assert.equal(calls, 1);
   release();
@@ -28,7 +37,13 @@ test("reuses one promise for concurrent work with the same key", async () => {
 
 test("cleans up after failures so the next call retries", async () => {
   const map = new Map();
-  await assert.rejects(() => inflight.runInFlight(map, "key", async () => { throw new Error("boom"); }), /boom/);
+  await assert.rejects(
+    () =>
+      inflight.runInFlight(map, "key", async () => {
+        throw new Error("boom");
+      }),
+    /boom/
+  );
   assert.equal(map.size, 0);
   assert.equal(await inflight.runInFlight(map, "key", async () => "ok"), "ok");
 });

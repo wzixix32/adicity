@@ -17,15 +17,23 @@ function memoryArea() {
       if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
       return {};
     },
-    async set(items) { for (const [key, value] of Object.entries(items)) data.set(key, value); },
-    async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key); },
-    async clear() { data.clear(); },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    async remove(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
 const local = memoryArea();
 const session = memoryArea();
-let remoteMetadata = () => { throw new Error("Unexpected remote metadata request"); };
+let remoteMetadata = () => {
+  throw new Error("Unexpected remote metadata request");
+};
 let remoteFetches = 0;
 globalThis.browser = {
   storage: { local, session },
@@ -93,10 +101,13 @@ globalThis.fetch = async (url) => {
   }
   if (href.includes("/metadata/v1/ft/")) {
     hiroTokenReads += 1;
-    return new Response(JSON.stringify({ name: "Hiro Token", symbol: "HIT", decimals: 6, image_uri: "https://assets.hiro.so/sample-token.png" }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ name: "Hiro Token", symbol: "HIT", decimals: 6, image_uri: "https://assets.hiro.so/sample-token.png" }),
+      {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }
+    );
   }
   if (href.includes("/metadata/v1/nft/")) {
     hiroNftReads += 1;
@@ -122,7 +133,11 @@ after(() => {
 
 test("token metadata fills a missing image from the Hiro fallback", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  contractFunctions = [];
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, TOKEN_URI);
     return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK" });
@@ -141,7 +156,10 @@ test("token metadata fills a missing image from the Hiro fallback", async () => 
 
 test("collectible metadata fills a missing image from the Hiro fallback", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, NFT_URI);
     return JSON.stringify({ name: "Metadata Collectible" });
@@ -159,7 +177,11 @@ test("collectible metadata fills a missing image from the Hiro fallback", async 
 
 test("token balance failures stay out of metadata validity and cache", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  contractFunctions = [];
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, TOKEN_URI);
     return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK" });
@@ -210,7 +232,11 @@ test("token balance failures stay out of metadata validity and cache", async () 
 
 test("token decimals stay unknown when no source provides them", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  contractFunctions = [];
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, TOKEN_URI);
     return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK", image: "https://cdn.example/token.png" });
@@ -227,7 +253,11 @@ test("token decimals stay unknown when no source provides them", async () => {
 
 test("token URI absence and read failures are reported separately", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  contractFunctions = [];
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   remoteMetadata = (url) => {
     assert.equal(url, TOKEN_URI);
     return JSON.stringify({ sip: 16, name: "Metadata Token", symbol: "MTK", image: "https://cdn.example/token.png" });
@@ -256,7 +286,11 @@ test("token URI absence and read failures are reported separately", async () => 
 
 test("collectible ownership and URI availability are reported honestly", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; contractFunctions = []; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  contractFunctions = [];
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   let failed;
   ownerFails = true;
   tokenUriFails = true;
@@ -289,8 +323,13 @@ test("collectible ownership and URI availability are reported honestly", async (
 
 test("token metadata uses the Hiro fallback when the metadata URI cannot be fetched", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
-  remoteMetadata = () => { throw new Error("metadata gateway unavailable"); };
+  remoteFetches = 0;
+  contractReads = 0;
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
+  remoteMetadata = () => {
+    throw new Error("metadata gateway unavailable");
+  };
   const info = await metadata.getTokenMetadata(TOKEN_CONTRACT, "testnet", { refresh: true });
   assert.equal(info.image, "https://assets.hiro.so/sample-token.png");
   assert.equal(info.name, "On-chain Token");
@@ -302,8 +341,13 @@ test("token metadata uses the Hiro fallback when the metadata URI cannot be fetc
 
 test("collectible metadata uses the Hiro fallback when the metadata URI cannot be fetched", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
-  remoteMetadata = () => { throw new Error("metadata gateway unavailable"); };
+  remoteFetches = 0;
+  contractReads = 0;
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
+  remoteMetadata = () => {
+    throw new Error("metadata gateway unavailable");
+  };
   const info = await nft.getNftInfo(NFT_CONTRACT, "sample", "1", OWNER, "testnet", { refresh: true });
   assert.equal(info.name, "Hiro Collectible");
   assert.equal(info.image, "https://assets.hiro.so/sample-nft.png");
@@ -314,9 +358,14 @@ test("collectible metadata uses the Hiro fallback when the metadata URI cannot b
 
 test("collectibles sharing a metadata URI fetch it once, including concurrently", async () => {
   await local.clear();
-  remoteFetches = 0; contractReads = 0; hiroTokenReads = 0; hiroNftReads = 0;
+  remoteFetches = 0;
+  contractReads = 0;
+  hiroTokenReads = 0;
+  hiroNftReads = 0;
   let release;
-  const gate = new Promise((resolve) => { release = resolve; });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
   remoteMetadata = async () => {
     await gate;
     return JSON.stringify({ sip: 16, image: "https://cdn.example/shared.png" });

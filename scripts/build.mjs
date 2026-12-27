@@ -65,17 +65,21 @@ await build({
   banner: { js: browserCompatBanner },
   logLevel: "info",
 });
-await Promise.all(iifeBundles.map(([entry, outfile]) => build({
-  entryPoints: [entry],
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  outfile,
-  minify: true,
-  banner: { js: browserCompatBanner },
-  logLevel: "info",
-})));
+await Promise.all(
+  iifeBundles.map(([entry, outfile]) =>
+    build({
+      entryPoints: [entry],
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      target: "es2022",
+      outfile,
+      minify: true,
+      banner: { js: browserCompatBanner },
+      logLevel: "info",
+    })
+  )
+);
 
 const commonFiles = [
   "approval.html",

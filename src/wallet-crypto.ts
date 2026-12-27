@@ -74,13 +74,7 @@ export async function derivePasswordKey(password: string, kdf: VaultKdf): Promis
       p: kdf.parallelism,
       dkLen: KDF_KEY_BYTES,
     });
-    return await crypto.subtle.importKey(
-      "raw",
-      asCryptoBytes(keyBytes),
-      { name: "AES-GCM" },
-      false,
-      ["encrypt", "decrypt"]
-    );
+    return await crypto.subtle.importKey("raw", asCryptoBytes(keyBytes), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   } finally {
     passwordBytes.fill(0);
     salt.fill(0);
@@ -99,11 +93,7 @@ export function privateAccountAad(accountId: string): string {
 const WRAPPED_METADATA_KEY_AAD = "adicity:v3:metadata-key";
 const METADATA_AAD = "adicity:v3:metadata";
 
-export async function encryptSecretWithKey(
-  secret: string,
-  key: CryptoKey,
-  aad?: string
-): Promise<{ iv: string; ciphertext: string }> {
+export async function encryptSecretWithKey(secret: string, key: CryptoKey, aad?: string): Promise<{ iv: string; ciphertext: string }> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const algorithm: AesGcmParams = { name: "AES-GCM", iv };
   if (aad) algorithm.additionalData = enc.encode(aad);
@@ -111,19 +101,11 @@ export async function encryptSecretWithKey(
   return { iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(ciphertext)) };
 }
 
-export async function decryptSecretWithKey(
-  payload: { iv: string; ciphertext: string },
-  key: CryptoKey,
-  aad?: string
-): Promise<string> {
+export async function decryptSecretWithKey(payload: { iv: string; ciphertext: string }, key: CryptoKey, aad?: string): Promise<string> {
   try {
     const algorithm: AesGcmParams = { name: "AES-GCM", iv: asCryptoBytes(base64ToBytes(payload.iv)) };
     if (aad) algorithm.additionalData = enc.encode(aad);
-    const plaintext = await crypto.subtle.decrypt(
-      algorithm,
-      key,
-      asCryptoBytes(base64ToBytes(payload.ciphertext))
-    );
+    const plaintext = await crypto.subtle.decrypt(algorithm, key, asCryptoBytes(base64ToBytes(payload.ciphertext)));
     return dec.decode(plaintext);
   } catch {
     throw new WalletError("INVALID_PASSWORD", "Incorrect password");
@@ -173,13 +155,7 @@ export function generateMetadataKey(): string {
 }
 
 async function importMetadataKey(metadataKey: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
-    "raw",
-    asCryptoBytes(base64ToBytes(metadataKey)),
-    { name: "AES-GCM" },
-    false,
-    ["encrypt", "decrypt"]
-  );
+  return crypto.subtle.importKey("raw", asCryptoBytes(base64ToBytes(metadataKey)), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 function vaultMetadataPayload(vault: StoredVault): string {
@@ -208,11 +184,7 @@ export async function decryptVaultMetadata(record: EncryptedVaultRecord, metadat
   } catch {
     throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
   }
-  if (
-    payload.version !== VAULT_VERSION ||
-    !Array.isArray(payload.wallets) ||
-    !Array.isArray(payload.privateAccounts)
-  ) {
+  if (payload.version !== VAULT_VERSION || !Array.isArray(payload.wallets) || !Array.isArray(payload.privateAccounts)) {
     throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
   }
   return {

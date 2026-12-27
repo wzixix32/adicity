@@ -6,9 +6,14 @@ import { formatAmount, pruneDashboardBalances, shortAddress, trackDashboardBalan
 import { loadActivityPage, loadNftCollections, loadTokens } from "./data";
 import { $ } from "./dom";
 import { invalidateCachedImage, setSafeImageSource } from "./images";
-import { renderNftCollections } from "./nft";
 import { activeAccount, activeNetwork, activeWallet, errorMessage, makeEmptyState, setButtonBusy, showToast, showView } from "./ui";
 export let dashboardFetchSeq = 0;
+
+let nftCollectionsRenderer: (() => void) | undefined;
+
+export function registerNftCollectionsRenderer(renderer: () => void) {
+  nftCollectionsRenderer = renderer;
+}
 
 export async function fetchBalances() {
   const seq = ++dashboardFetchSeq;
@@ -150,7 +155,7 @@ export function renderDashboard() {
   balanceEl.classList.toggle("unavailable", state.stxStatus !== "ready");
 
   renderTokenList();
-  renderNftCollections();
+  nftCollectionsRenderer?.();
   renderActivity();
   pruneDashboardBalances();
 }
@@ -215,10 +220,7 @@ export function renderTokenList() {
 export function updateActivityLoadMoreVisibility() {
   const button = $("btn-load-more-activity");
   if (!button) return;
-  button.classList.toggle(
-    "hidden",
-    !(state.activityStatus === "ready" && state.activityHasMore && state.activity.length > 0)
-  );
+  button.classList.toggle("hidden", !(state.activityStatus === "ready" && state.activityHasMore && state.activity.length > 0));
 }
 
 export function renderActivity() {
@@ -286,9 +288,12 @@ export function renderActivity() {
     let kind = "Transaction";
     let detail = "";
     let value = "";
-    const nftEvent = Array.isArray(tx.nft_transfers) && tx.nft_transfers.length
-      ? tx.nft_transfers[0]
-      : (Array.isArray(tx.events) ? tx.events.find((event: any) => event.event_type === "nft_transfer") : null);
+    const nftEvent =
+      Array.isArray(tx.nft_transfers) && tx.nft_transfers.length
+        ? tx.nft_transfers[0]
+        : Array.isArray(tx.events)
+          ? tx.events.find((event: any) => event.event_type === "nft_transfer")
+          : null;
     const ftTransfer = Array.isArray(tx.ft_transfers) && tx.ft_transfers.length ? tx.ft_transfers[0] : null;
     if (nftEvent) {
       const nftOutgoing = nftEvent.sender === account.address;
@@ -304,7 +309,7 @@ export function renderActivity() {
       iconOutgoing = ftOutgoing;
       const assetId = String(ftTransfer.asset_identifier || "");
       const matched = activeToken(assetId);
-      const label = matched ? matched.symbol : (assetId.split("::")[1] || "token");
+      const label = matched ? matched.symbol : assetId.split("::")[1] || "token";
       kind = tr(ftOutgoing ? "Sent {label}" : "Received {label}", { label });
       const counterparty = ftOutgoing ? ftTransfer.recipient : ftTransfer.sender;
       detail = counterparty ? tr(ftOutgoing ? "To {address}" : "From {address}", { address: shortAddress(counterparty) }) : "";
@@ -329,9 +334,12 @@ export function renderActivity() {
     title.textContent = kind;
     sub.textContent = detail;
     amount.textContent = value;
-    status.textContent = tx.tx_status === "success"
-      ? (tx.block_time ? new Date(tx.block_time * 1000).toLocaleString(currentLanguage() === "zh" ? "zh-Hant" : "en-US") : "")
-      : tx.tx_status || "pending";
+    status.textContent =
+      tx.tx_status === "success"
+        ? tx.block_time
+          ? new Date(tx.block_time * 1000).toLocaleString(currentLanguage() === "zh" ? "zh-Hant" : "en-US")
+          : ""
+        : tx.tx_status || "pending";
     meta.append(title, sub);
     side.append(amount, status);
     row.append(icon, meta, side);
@@ -372,9 +380,7 @@ export function renderTokenDetail() {
   const assetName = String(token.assetName || "").trim();
   $("detail-token-asset").textContent = assetName;
   $("detail-token-asset-row").classList.toggle("hidden", !assetName);
-  const decimals = typeof token.decimals === "number" && Number.isFinite(token.decimals) && token.decimals >= 0
-    ? token.decimals
-    : null;
+  const decimals = typeof token.decimals === "number" && Number.isFinite(token.decimals) && token.decimals >= 0 ? token.decimals : null;
   const decimalsEl = $("detail-token-decimals");
   decimalsEl.textContent = decimals === null ? tr("Unavailable") : String(decimals);
   decimalsEl.classList.toggle("unavailable", decimals === null);

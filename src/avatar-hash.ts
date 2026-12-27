@@ -24,7 +24,10 @@ const PALETTES = [
 ];
 
 export function identiconDataUri(identity: string, shape = "circle", size = 48): string {
-  const normalized = String(identity ?? "").trim().toLowerCase() || "unknown";
+  const normalized =
+    String(identity ?? "")
+      .trim()
+      .toLowerCase() || "unknown";
   const digest = sha3_256Bytes(`${IDENTICON_PREFIX}${normalized}`);
   const palette = PALETTES[digest[0] % PALETTES.length];
   const gradId = `bg-${Array.from(digest.slice(1, 5), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
@@ -38,7 +41,9 @@ export function identiconDataUri(identity: string, shape = "circle", size = 48):
     const k = `${r}:${c}`;
     if (occupied.has(k)) return;
     occupied.add(k);
-    cells.push(`<rect x="${origin + c * cellSize}" y="${origin + r * cellSize}" width="${cellSize}" height="${cellSize}" fill="${color}"/>`);
+    cells.push(
+      `<rect x="${origin + c * cellSize}" y="${origin + r * cellSize}" width="${cellSize}" height="${cellSize}" fill="${color}"/>`
+    );
   };
   for (let r = 0; r < 5; r++) {
     for (let c = 0; c < 5; c++) {
@@ -48,7 +53,13 @@ export function identiconDataUri(identity: string, shape = "circle", size = 48):
     }
   }
   if (occupied.size < 5) {
-    for (const [r, c] of [[1, 1], [1, 2], [1, 3], [2, 2], [3, 2]]) {
+    for (const [r, c] of [
+      [1, 1],
+      [1, 2],
+      [1, 3],
+      [2, 2],
+      [3, 2],
+    ]) {
       if (occupied.size >= 5) break;
       pushCell(r, c, palette.cells[(r + c) % palette.cells.length]);
     }

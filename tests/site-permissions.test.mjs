@@ -22,7 +22,9 @@ function memoryArea() {
     async remove(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
     },
-    async clear() { data.clear(); },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -93,7 +95,10 @@ test("bulk account cleanup removes matching permissions", async () => {
   await permissions.removeConnectedSitePermissionsForAccounts([ACCOUNT_A]);
   const remaining = await permissions.listConnectedSitePermissions();
   assert.equal(remaining.length, 2);
-  assert.equal(remaining.every((item) => item.address === ACCOUNT_B.address), true);
+  assert.equal(
+    remaining.every((item) => item.address === ACCOUNT_B.address),
+    true
+  );
   await permissions.removeConnectedSitePermissionsForAccounts([ACCOUNT_B, ACCOUNT_MAINNET]);
   assert.deepEqual(await permissions.listConnectedSitePermissions(), []);
 });

@@ -18,10 +18,7 @@ after(() => {
 });
 
 test("rejects non-HTTPS and credential-bearing remote URLs", async () => {
-  await assert.rejects(
-    () => remote.handleRemoteFetch("http://example.com/metadata.json", "json"),
-    /must use HTTPS/
-  );
+  await assert.rejects(() => remote.handleRemoteFetch("http://example.com/metadata.json", "json"), /must use HTTPS/);
   await assert.rejects(
     () => remote.handleRemoteFetch("https://user:pass@example.com/metadata.json", "json"),
     /must not include credentials/
@@ -29,10 +26,11 @@ test("rejects non-HTTPS and credential-bearing remote URLs", async () => {
 });
 
 test("fetches metadata from an arbitrary HTTPS host", async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify({ name: "PLDC" }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ name: "PLDC" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   const result = await remote.handleRemoteFetch("https://wlog.top/sip016/pldc.json", "json");
   assert.equal(result.kind, "json");
   assert.deepEqual(JSON.parse(result.text), { name: "PLDC" });
@@ -66,17 +64,15 @@ test("retries failed IPFS reads through a fallback gateway", async () => {
   const result = await remote.handleRemoteFetch("https://ipfs.io/ipfs/QmTest/metadata.json?x=1", "json");
   assert.equal(result.kind, "json");
   assert.deepEqual(JSON.parse(result.text), { name: "BNS" });
-  assert.deepEqual(urls, [
-    "https://ipfs.io/ipfs/QmTest/metadata.json?x=1",
-    "https://gateway.pinata.cloud/ipfs/QmTest/metadata.json?x=1",
-  ]);
+  assert.deepEqual(urls, ["https://ipfs.io/ipfs/QmTest/metadata.json?x=1", "https://gateway.pinata.cloud/ipfs/QmTest/metadata.json?x=1"]);
 });
 
 test("reads directly from the built-in IPFS fallback gateway", async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify({ name: "BNS" }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ name: "BNS" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   const result = await remote.handleRemoteFetch("https://gateway.pinata.cloud/ipfs/QmFallback", "json");
   assert.equal(result.kind, "json");
 });
@@ -92,6 +88,7 @@ test("returns image bytes and rejects oversized declared content", async () => {
   const result = await remote.handleRemoteFetch("https://arweave.net/abc", "image");
   assert.equal(result.kind, "image");
   assert.equal(Buffer.from(result.base64, "base64").toString("hex"), "010203");
-  globalThis.fetch = async () => new Response(new Uint8Array([1]), { headers: { "content-type": "image/png", "content-length": "999999999" } });
+  globalThis.fetch = async () =>
+    new Response(new Uint8Array([1]), { headers: { "content-type": "image/png", "content-length": "999999999" } });
   await assert.rejects(() => remote.handleRemoteFetch("https://arweave.net/abc", "image"), /exceeds size limit/);
 });

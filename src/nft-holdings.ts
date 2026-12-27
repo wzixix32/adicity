@@ -20,12 +20,7 @@ function nftTokenIdFromValue(value: unknown): string | null {
   return null;
 }
 
-export async function getNftHoldings(
-  contract: string,
-  assetName: string,
-  owner: string,
-  network: Network
-): Promise<string[]> {
+export async function getNftHoldings(contract: string, assetName: string, owner: string, network: Network): Promise<string[]> {
   parseContract(contract, network);
   const asset = String(assetName || "").trim();
   if (!asset) throw new Error("Collectible asset name is missing");

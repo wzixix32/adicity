@@ -11,17 +11,18 @@ const definedTokens = new Set([...rootBlock[1].matchAll(/--([a-z0-9-]+)\s*:/g)].
 
 /** @param {string} value */
 function normalizeTokenValue(value) {
-  return String(value).trim().toLowerCase().replace(/\s+/g, "").replace(/(?<![0-9])\.(?=\d)/g, "0.");
+  return String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/(?<![0-9])\.(?=\d)/g, "0.");
 }
 
 function readThemeTokens(source, selectorPattern) {
   const block = source.match(selectorPattern);
   assert.ok(block, "missing theme token block");
   return Object.fromEntries(
-    [...block[1].matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map((match) => [
-      match[1],
-      normalizeTokenValue(match[2]),
-    ])
+    [...block[1].matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1], normalizeTokenValue(match[2])])
   );
 }
 
@@ -209,13 +210,12 @@ test("password and private-key inputs use masked text fields instead of native p
   const approvalSource = readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8");
   const popupJs = readPopupSources();
 
-  for (const [name, source] of [["popup.html", popupHtml], ["src/approval.ts", approvalSource]]) {
+  for (const [name, source] of [
+    ["popup.html", popupHtml],
+    ["src/approval.ts", approvalSource],
+  ]) {
     assert.doesNotMatch(source, /type=["']password["']/, `${name} still has a native password input`);
-    assert.doesNotMatch(
-      source,
-      /autocomplete=["'](?:current|new)-password["']/,
-      `${name} still opts into password-manager handling`
-    );
+    assert.doesNotMatch(source, /autocomplete=["'](?:current|new)-password["']/, `${name} still opts into password-manager handling`);
   }
   assert.doesNotMatch(popupJs, /\.type\s*=\s*["']password["']/, "popup sources must not switch inputs into native password mode");
 

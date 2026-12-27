@@ -178,7 +178,10 @@ function parseDataUri(value: string): ParsedDataUri | null {
   if (!/^data:/i.test(value)) return null;
   const comma = value.indexOf(",");
   if (comma < 0) return null;
-  const parts = value.slice(5, comma).split(";").map((part) => part.trim());
+  const parts = value
+    .slice(5, comma)
+    .split(";")
+    .map((part) => part.trim());
   const mime = (parts.shift() || "").toLowerCase();
   const base64 = parts.some((part) => part.toLowerCase() === "base64");
   return { mime, base64, payload: value.slice(comma + 1) };
@@ -187,7 +190,11 @@ function parseDataUri(value: string): ParsedDataUri | null {
 function decodeBase64Loose(payload: string): { bytes: Uint8Array; base64: string } | null {
   let value = payload;
   if (/%[0-9a-f]{2}/i.test(value)) {
-    try { value = decodeURIComponent(value); } catch { /* keep original */ }
+    try {
+      value = decodeURIComponent(value);
+    } catch {
+      /* keep original */
+    }
   }
   value = value.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
   if (!value || !/^[A-Za-z0-9+/]+$/.test(value) || value.length % 4 === 1) return null;
@@ -206,7 +213,11 @@ function isUnsafeSvg(text: string): boolean {
 }
 
 function decodeUriText(payload: string): string {
-  try { return decodeURIComponent(payload); } catch { return payload; }
+  try {
+    return decodeURIComponent(payload);
+  } catch {
+    return payload;
+  }
 }
 
 export function sanitizeImageUri(raw: unknown): { uri: string | null; issue?: string } {
@@ -267,13 +278,13 @@ export function sanitizeImageUri(raw: unknown): { uri: string | null; issue?: st
 }
 
 export function asMetadataObject(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 export function parseMetadataText(text: string): Record<string, unknown> {
-  const normalized = String(text ?? "").replace(/^\uFEFF/, "").trim();
+  const normalized = String(text ?? "")
+    .replace(/^\uFEFF/, "")
+    .trim();
   let value: unknown;
   try {
     value = JSON.parse(normalized);
@@ -374,11 +385,7 @@ export function mergeMetadataObjects<T extends Record<string, unknown>>(primary:
   return merged as T;
 }
 
-export async function fetchWithTimeout(
-  url: string,
-  init: RequestInit = {},
-  timeoutMs = RPC_READ_TIMEOUT_MS
-): Promise<Response> {
+export async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = RPC_READ_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -412,8 +419,10 @@ export function readMetadataDataUri(uri: string): TokenMetadata {
   for (const text of texts) {
     if (text.length > MAX_JSON_RESPONSE_BYTES) throw new Error("Metadata payload exceeds size limit");
     try {
-      return parseMetadataText(text) as TokenMetadata;
-    } catch { /* try the next supported decoding path */ }
+      return parseMetadataText(text);
+    } catch {
+      /* try the next supported decoding path */
+    }
   }
   throw new Error("Metadata data URI does not contain valid JSON");
 }
@@ -424,7 +433,7 @@ export async function loadMetadataFromUri(uri: string, options: { noCache?: bool
   const safeUrl = resolveGatewayUrl(trimmed);
   if (!safeUrl) throw new Error("Metadata URI must use HTTPS, IPFS, Arweave, or a data URI");
   const text = await fetchRemoteJson(safeUrl, { noCache: options.noCache === true });
-  return parseMetadataText(text) as TokenMetadata;
+  return parseMetadataText(text);
 }
 
 export async function readContract(
@@ -465,11 +474,7 @@ function tokenInfoCacheKey(contract: string, network: Network) {
   return `${TOKEN_INFO_CACHE_PREFIX}${network}.${contract.trim()}`;
 }
 
-async function readMetadataCache(
-  contract: string,
-  uri: string,
-  network: Network
-): Promise<CachedMetadata | null> {
+async function readMetadataCache(contract: string, uri: string, network: Network): Promise<CachedMetadata | null> {
   try {
     const cached = await readCachedValue<CachedMetadata>(metadataCacheKey(contract, network));
     if (!cached || cached.uri !== uri) return null;
@@ -536,20 +541,15 @@ function metadataOnlyIssues(issues: string[]): string[] {
   return issues.filter((issue) => !issue.startsWith("get-balance:") && issue !== "invalid owner address");
 }
 
-function validTokenMetadata(
-  metadata: TokenMetadata | null,
-  tokenUri: string | null,
-  image: string | null,
-  issues: string[]
-): boolean {
+function validTokenMetadata(metadata: TokenMetadata | null, tokenUri: string | null, image: string | null, issues: string[]): boolean {
   return Boolean(
     metadata &&
-      metadata.sip === 16 &&
-      typeof metadata.name === "string" &&
-      metadata.name.trim() &&
-      tokenUri &&
-      image &&
-      !issues.some((issue) => issue.startsWith("get-"))
+    metadata.sip === 16 &&
+    typeof metadata.name === "string" &&
+    metadata.name.trim() &&
+    tokenUri &&
+    image &&
+    !issues.some((issue) => issue.startsWith("get-"))
   );
 }
 
@@ -583,7 +583,7 @@ async function loadHiroMetadata(
 
   const data = await readJsonWithLimit<HiroFtMetadataResponse>(response);
   const source = asMetadataObject(data.metadata);
-  const metadata: TokenMetadata = source ? ({ ...source } as TokenMetadata) : { sip: 16 };
+  const metadata: TokenMetadata = source ? { ...source } : { sip: 16 };
   if (!metadata.name && data.name) metadata.name = data.name;
   if (!tokenMetadataSymbol(metadata) && data.symbol) metadata.symbol = data.symbol;
   if (metadata.decimals === undefined && data.decimals !== undefined) metadata.decimals = data.decimals;
@@ -594,7 +594,8 @@ async function loadHiroMetadata(
   }
   const properties = asMetadataObject(metadata.properties) ?? {};
   if (properties.symbol === undefined && (metadata.symbol || data.symbol)) properties.symbol = metadata.symbol || data.symbol;
-  if (properties.decimals === undefined && (metadata.decimals ?? data.decimals) !== undefined) properties.decimals = metadata.decimals ?? data.decimals;
+  if (properties.decimals === undefined && (metadata.decimals ?? data.decimals) !== undefined)
+    properties.decimals = metadata.decimals ?? data.decimals;
   if (Object.keys(properties).length) metadata.properties = properties;
 
   const result = tokenMetadataResult(metadata);
@@ -647,12 +648,7 @@ async function finalizeTokenMetadata(
   return result;
 }
 
-async function loadMetadata(
-  contract: string,
-  uri: string,
-  network: Network,
-  refresh = false
-): Promise<LoadedTokenMetadata> {
+async function loadMetadata(contract: string, uri: string, network: Network, refresh = false): Promise<LoadedTokenMetadata> {
   const inflightKey = `${network}:${contract}:${uri}:${refresh ? "1" : "0"}`;
   return runInFlight(inflightMetadata, inflightKey, async () => {
     const cached = await readMetadataCache(contract, uri, network);
@@ -723,9 +719,7 @@ export async function getStxBalance(address: string, network: Network): Promise<
   const normalized = address.trim();
   if (!isValidPrincipal(normalized, network)) throw new Error("Invalid Stacks address");
   const base = await getRpcUrl(network);
-  const response = await fetchWithTimeout(
-    `${base}/v2/accounts/${encodeURIComponent(normalized)}?proof=0`
-  );
+  const response = await fetchWithTimeout(`${base}/v2/accounts/${encodeURIComponent(normalized)}?proof=0`);
   if (!response.ok) throw new Error(`Account API HTTP ${response.status}`);
   const data = await readJsonWithLimit<{ balance: string }>(response);
   const microStx = BigInt(data.balance).toString();
@@ -746,14 +740,11 @@ export async function getTokenMetadata(
   const cached = options.refresh ? null : await readTokenInfoCache(contract, network);
   if (cached) {
     const cachedIssues = metadataOnlyIssues(cached.issues || []);
-    const nameUnavailable = cached.nameUnavailable ?? (
-      cached.name === "Unknown" && cachedIssues.some((issue) => issue.startsWith("get-name:"))
-    );
-    const symbolUnavailable = cached.symbolUnavailable ?? (
-      cached.symbol === "?" && cachedIssues.some((issue) => issue.startsWith("get-symbol:"))
-    );
-    const tokenUriUnavailable = cached.tokenUriUnavailable ??
-      cachedIssues.some((issue) => issue.startsWith("get-token-uri:"));
+    const nameUnavailable =
+      cached.nameUnavailable ?? (cached.name === "Unknown" && cachedIssues.some((issue) => issue.startsWith("get-name:")));
+    const symbolUnavailable =
+      cached.symbolUnavailable ?? (cached.symbol === "?" && cachedIssues.some((issue) => issue.startsWith("get-symbol:")));
+    const tokenUriUnavailable = cached.tokenUriUnavailable ?? cachedIssues.some((issue) => issue.startsWith("get-token-uri:"));
     return {
       ...cached,
       contract: contract.trim(),
@@ -837,18 +828,12 @@ export async function getTokenMetadata(
     validMetadata: validTokenMetadata(metadata, tokenUri, image, issues),
     issues,
   };
-  const coreFailed = ["get-name", "get-symbol", "get-decimals"].some((fn) =>
-    issues.some((issue) => issue.startsWith(`${fn}:`))
-  );
+  const coreFailed = ["get-name", "get-symbol", "get-decimals"].some((fn) => issues.some((issue) => issue.startsWith(`${fn}:`)));
   if (!coreFailed) await writeTokenInfoCache(result, network);
   return result;
 }
 
-export async function getTokenBalance(
-  contract: string,
-  owner: string,
-  network: Network
-): Promise<TokenBalanceInfo> {
+export async function getTokenBalance(contract: string, owner: string, network: Network): Promise<TokenBalanceInfo> {
   if (!isValidPrincipal(owner, network)) {
     return { balance: "0", balanceUnavailable: true, balanceIssue: "invalid owner address" };
   }
@@ -873,10 +858,6 @@ export async function getTokensMetadata(
   return Promise.all(contracts.map((contract) => getTokenMetadata(contract, network, options)));
 }
 
-export async function getTokenBalances(
-  contracts: string[],
-  owner: string,
-  network: Network
-): Promise<TokenBalanceInfo[]> {
+export async function getTokenBalances(contracts: string[], owner: string, network: Network): Promise<TokenBalanceInfo[]> {
   return Promise.all(contracts.map((contract) => getTokenBalance(contract, owner, network)));
 }

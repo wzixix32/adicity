@@ -1,6 +1,5 @@
 import {
   PayloadType,
-  PostConditionMode,
   addressFromVersionHash,
   addressToString,
   cvToString,
@@ -30,13 +29,15 @@ import type { PublicAccount } from "./wallet";
 
 function rawPostConditionsFromTransaction(tx: any): any[] {
   const values = Array.isArray(tx?.postConditions?.values) ? tx.postConditions.values : [];
-  return values.map((value: any) => {
-    try {
-      return wireToPostCondition(value);
-    } catch {
-      return null;
-    }
-  }).filter(Boolean);
+  return values
+    .map((value: any) => {
+      try {
+        return wireToPostCondition(value);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
 }
 
 type ContractDeploymentPayload = {
@@ -72,7 +73,14 @@ function transactionPayloadTitle(tx: any): string {
   return "Unsupported transaction";
 }
 
-export async function previewRawTransaction(raw: string, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork, sponsorSigning = false): Promise<void> {
+export async function previewRawTransaction(
+  raw: string,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  stacksNetwork: StacksNetwork,
+  sponsorSigning = false
+): Promise<void> {
   const tx = deserializeTransaction(raw);
   if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
   const entries = await getAddressBookEntries();
@@ -87,12 +95,15 @@ export async function previewRawTransaction(raw: string, account: PublicAccount,
     const originSigner = (tx.auth?.spendingCondition as { signer?: unknown } | undefined)?.signer;
     if (typeof originSigner === "string") {
       try {
-        fields.push(field("Origin", addressToString(addressFromVersionHash(stacksNetwork.addressVersion.singleSig, originSigner)), { mono: true }));
+        fields.push(
+          field("Origin", addressToString(addressFromVersionHash(stacksNetwork.addressVersion.singleSig, originSigner)), { mono: true })
+        );
       } catch {
         // Leave the origin field out when the signer hash cannot be rendered as an address.
       }
     }
-    if (!sponsorSigning) warnings.push("This sponsored transaction needs both an origin signature and a sponsor signature before broadcast.");
+    if (!sponsorSigning)
+      warnings.push("This sponsored transaction needs both an origin signature and a sponsor signature before broadcast.");
   }
   const payload = tx.payload;
   if (isTokenTransferPayload(payload)) {
@@ -102,7 +113,7 @@ export async function previewRawTransaction(raw: string, account: PublicAccount,
     const memo = payload.memo?.content;
     if (memo) fields.push(field("Memo", String(memo)));
   } else if (isContractCallPayload(payload)) {
-    const contractAddress = addressToString(payload.contractAddress as any);
+    const contractAddress = addressToString(payload.contractAddress);
     const contractName = String(payload.contractName?.content ?? "");
     const functionName = String(payload.functionName?.content ?? "");
     const args = Array.isArray(payload.functionArgs) ? payload.functionArgs : [];
@@ -124,8 +135,14 @@ export async function previewRawTransaction(raw: string, account: PublicAccount,
   }
   const postConditions = rawPostConditionsFromTransaction(tx);
   const tokenMap = await loadPostConditionTokens(postConditions, account, account.network);
-  const mode = clarityPostConditionMode(tx.postConditionMode as PostConditionMode);
-  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
+  const mode = clarityPostConditionMode(tx.postConditionMode);
+  fields.push(
+    field(
+      "Post-conditions",
+      postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None",
+      { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }
+    )
+  );
   const modeWarning = postConditionModeWarning(mode);
   if (modeWarning) warnings.push(modeWarning);
 }

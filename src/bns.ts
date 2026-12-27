@@ -117,7 +117,9 @@ function isValidSubdomainLabel(value: string): boolean {
 }
 
 function parseNameParts(value: unknown): BnsNameInfo | null {
-  const raw = String(value ?? "").trim().toLowerCase();
+  const raw = String(value ?? "")
+    .trim()
+    .toLowerCase();
   if (!raw) return null;
   const parts = raw.split(".");
   if (parts.length !== 2) return null;
@@ -137,12 +139,15 @@ export function parseBnsName(value: unknown): BnsNameInfo | null {
 }
 
 function parseSubdomainParts(value: unknown): BnsSubdomainInfo | null {
-  const raw = String(value ?? "").trim().toLowerCase();
+  const raw = String(value ?? "")
+    .trim()
+    .toLowerCase();
   if (!raw) return null;
   const parts = raw.split(".");
   if (parts.length !== 3) return null;
   const [label, name, namespace] = parts;
-  if (!isValidSubdomainLabel(label) || !isValidNamePart(name, BNS_NAME_MAX_BYTES) || !isValidNamePart(namespace, BNS_NAMESPACE_MAX_BYTES)) return null;
+  if (!isValidSubdomainLabel(label) || !isValidNamePart(name, BNS_NAME_MAX_BYTES) || !isValidNamePart(namespace, BNS_NAMESPACE_MAX_BYTES))
+    return null;
   const parentFqdn = name + "." + namespace;
   return { label, name, namespace, parentFqdn, fqdn: label + "." + parentFqdn };
 }
@@ -157,8 +162,7 @@ export function parseBnsRecipient(value: unknown): BnsRecipientName | null {
 
 export function isBnsCollection(contract: unknown, assetName: unknown): boolean {
   const normalized = String(contract ?? "").trim();
-  return String(assetName ?? "").trim() === BNS_V2_ASSET_NAME &&
-    Object.values(BNS_V2_CONTRACTS).includes(normalized);
+  return String(assetName ?? "").trim() === BNS_V2_ASSET_NAME && Object.values(BNS_V2_CONTRACTS).includes(normalized);
 }
 
 export function defaultBnsCollections(): Record<Network, string[]> {
@@ -222,13 +226,20 @@ export async function resolveBnsName(value: unknown, network: Network): Promise<
 function zonefileErrorMessage(result: ClarityValue): string {
   const code = errorCode(result);
   switch (code) {
-    case 101n: return "BNS zonefile not found";
-    case 102n: return "BNS name does not exist or is not active on this network";
-    case 103n: return "BNS namespace does not exist on this network";
-    case 104n: return "BNS zonefile is revoked";
-    case 105n: return "BNS migration is in progress";
-    case 106n: return "BNS name has expired";
-    default: return "BNS zonefile resolver returned " + cvToString(result);
+    case 101n:
+      return "BNS zonefile not found";
+    case 102n:
+      return "BNS name does not exist or is not active on this network";
+    case 103n:
+      return "BNS namespace does not exist on this network";
+    case 104n:
+      return "BNS zonefile is revoked";
+    case 105n:
+      return "BNS migration is in progress";
+    case 106n:
+      return "BNS name has expired";
+    default:
+      return "BNS zonefile resolver returned " + cvToString(result);
   }
 }
 
@@ -274,7 +285,8 @@ export function parseBnsZonefileSubdomains(raw: string): Map<string, string> {
   }
   const zonefile = parsed as Record<string, unknown>;
   const hasInline = Object.prototype.hasOwnProperty.call(zonefile, "subdomains");
-  const hasExternal = Object.prototype.hasOwnProperty.call(zonefile, "externalSubdomainsFile") ||
+  const hasExternal =
+    Object.prototype.hasOwnProperty.call(zonefile, "externalSubdomainsFile") ||
     Object.prototype.hasOwnProperty.call(zonefile, "externalSubdomainFile");
   if (!hasInline) {
     if (hasExternal) throw new Error("External BNS subdomain files are not supported");
@@ -301,9 +313,7 @@ export function parseBnsZonefileSubdomains(raw: string): Map<string, string> {
   for (const [rawLabel, entry] of entries) {
     const label = rawLabel.toLowerCase();
     if (!label) throw new Error("BNS zonefile contains an empty subdomain label");
-    const owner = entry && typeof entry === "object" && !Array.isArray(entry)
-      ? (entry as Record<string, unknown>).owner
-      : undefined;
+    const owner = entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as Record<string, unknown>).owner : undefined;
     if (typeof owner !== "string" || !owner.trim()) {
       throw new Error("BNS zonefile subdomain is missing an owner");
     }
@@ -325,13 +335,7 @@ export async function resolveBnsSubdomain(value: unknown, network: Network): Pro
 
 export async function getPrimaryBnsName(address: string, network: Network): Promise<BnsNameInfo | null> {
   const contract = BNS_V2_CONTRACTS[network];
-  const result = await readContract(
-    contract,
-    "get-primary",
-    [Cl.principal(address)],
-    contract.split(".")[0],
-    network
-  );
+  const result = await readContract(contract, "get-primary", [Cl.principal(address)], contract.split(".")[0], network);
   if (result.type === ClarityType.ResponseErr) {
     if (errorCode(result) === PRIMARY_NOT_SET_ERROR) return null;
     throwBnsError(result);
@@ -379,18 +383,15 @@ export async function getOwnedBnsNames(address: string, network: Network): Promi
   for (const info of names) {
     if (info) unique.set(info.fqdn, info);
   }
-  const ordered = [...unique.values()].sort((left, right) =>
-    left.namespace.localeCompare(right.namespace) || left.name.localeCompare(right.name)
+  const ordered = [...unique.values()].sort(
+    (left, right) => left.namespace.localeCompare(right.namespace) || left.name.localeCompare(right.name)
   );
   return ordered;
 }
 
 export async function getBnsProfile(address: string, network: Network): Promise<BnsProfile> {
   const namesPromise = getOwnedBnsNames(address, network).catch((): BnsNameInfo[] => []);
-  const [primary, names] = await Promise.all([
-    getPrimaryBnsName(address, network).catch(() => null),
-    namesPromise,
-  ]);
+  const [primary, names] = await Promise.all([getPrimaryBnsName(address, network).catch(() => null), namesPromise]);
   if (primary && !names.some((name) => name.fqdn === primary.fqdn)) names.unshift(primary);
   return { primary, names };
 }

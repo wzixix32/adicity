@@ -24,8 +24,7 @@ test("Chinese dictionary has no duplicate keys or mismatched placeholders", () =
 });
 
 const popupHtml = readFileSync(new URL("../popup.html", import.meta.url), "utf8");
-const htmlText = popupHtml
-  .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>|<!--[\s\S]*?-->/gi, " ");
+const htmlText = popupHtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>|<!--[\s\S]*?-->/gi, " ");
 const staticLabels = new Set();
 for (const match of htmlText.matchAll(/>([^<>]*)</g)) {
   const decoded = match[1]
@@ -61,10 +60,7 @@ for (const label of [...staticLabels].sort()) {
 }
 
 test("literal UI labels used by scripts have Chinese translations", () => {
-  const sources = [
-    readPopupSources(),
-    readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8"),
-  ];
+  const sources = [readPopupSources(), readFileSync(new URL("../src/approval.ts", import.meta.url), "utf8")];
   const patterns = [
     /\btr\(\s*"((?:\\.|[^"\\])*)"/g,
     /showToast\(\s*"([^"\\\n]*)"/g,
@@ -85,13 +81,7 @@ test("literal UI labels used by scripts have Chinese translations", () => {
 });
 
 test("password copy refers to the shared unlock password, not individual wallets", () => {
-  const files = [
-    "src/i18n.ts",
-    "src/background.ts",
-    "src/approval.ts",
-    "popup.html",
-    "README.md",
-  ];
+  const files = ["src/i18n.ts", "src/background.ts", "src/approval.ts", "popup.html", "README.md"];
   for (const file of files) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /wallet[ -]?password/i, `${file} still uses wallet-scoped password wording`);

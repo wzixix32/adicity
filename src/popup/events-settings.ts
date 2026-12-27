@@ -18,7 +18,25 @@ import { fetchBalances } from "./dashboard";
 import { $ } from "./dom";
 import { clearImageCache } from "./images";
 import { refreshVaultState, touchUiSession } from "./session";
-import { activeAccount, activePrivateAccount, activeWallet, clearPasswordChangeFields, clearSettingsSecrets, clearSip018Result, copyText, errorMessage, openSip018View, promptVaultPassword, requireInlineConfirm, scheduleRevealedSecretsClear, setButtonBusy, settingsSecretEpoch, showError, showToast, showView } from "./ui";
+import {
+  activeAccount,
+  activePrivateAccount,
+  activeWallet,
+  clearPasswordChangeFields,
+  clearSettingsSecrets,
+  clearSip018Result,
+  copyText,
+  errorMessage,
+  openSip018View,
+  promptVaultPassword,
+  requireInlineConfirm,
+  scheduleRevealedSecretsClear,
+  setButtonBusy,
+  settingsSecretEpoch,
+  showError,
+  showToast,
+  showView,
+} from "./ui";
 
 export function bindSettingsEvents() {
   // Settings
@@ -271,10 +289,7 @@ export function bindSettingsEvents() {
       });
       $("gateway-ipfs").value = state.gatewayConfig.ipfs;
       $("gateway-arweave").value = state.gatewayConfig.arweave;
-      if (
-        state.gatewayConfig.ipfs !== previous.ipfs ||
-        state.gatewayConfig.arweave !== previous.arweave
-      ) {
+      if (state.gatewayConfig.ipfs !== previous.ipfs || state.gatewayConfig.arweave !== previous.arweave) {
         await adicityMetadata.clearMetadataCaches();
         await clearImageCache().catch(() => undefined);
         await updateMetadataCacheStats();

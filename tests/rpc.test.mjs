@@ -22,7 +22,9 @@ function memoryArea() {
     async remove(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
     },
-    async clear() { data.clear(); },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -47,14 +49,14 @@ test("RPC configuration accepts HTTPS and loopback HTTP only", async () => {
     testnet: "http://127.0.0.1:8898/proxy",
   });
   assert.deepEqual(config, { mainnet: "https://rpc.example", testnet: "http://127.0.0.1:8898/proxy" });
-  await assert.rejects(
-    () => rpc.setRpcConfig({ mainnet: "http://rpc.example", testnet: "" }),
-    /http is only allowed/i
+  await assert.rejects(() => rpc.setRpcConfig({ mainnet: "http://rpc.example", testnet: "" }), /http is only allowed/i);
+  assert.deepEqual(
+    rpc.sanitizeRpcConfig({
+      mainnet: "http://rpc.example",
+      testnet: "https://rpc.example",
+    }),
+    { mainnet: "https://api.hiro.so", testnet: "https://rpc.example" }
   );
-  assert.deepEqual(rpc.sanitizeRpcConfig({
-    mainnet: "http://rpc.example",
-    testnet: "https://rpc.example",
-  }), { mainnet: "https://api.hiro.so", testnet: "https://rpc.example" });
   assert.deepEqual(await rpc.setRpcConfig({ mainnet: "", testnet: "" }), {
     mainnet: "https://api.hiro.so",
     testnet: "https://api.testnet.hiro.so",

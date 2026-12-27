@@ -9,11 +9,24 @@ import { formatAmount } from "./format";
 import { bindAddressBookSelect, populateAddressBookSelect } from "./address-book";
 import { $ } from "./dom";
 import { showSendReview } from "./nft";
-import { activeAccount, activeNetwork, activeWallet, bindBnsRecipientHint, copyText, errorMessage, setButtonBusy, showError, showView } from "./ui";
+import {
+  activeAccount,
+  activeNetwork,
+  activeWallet,
+  bindBnsRecipientHint,
+  copyText,
+  errorMessage,
+  setButtonBusy,
+  showError,
+  showView,
+} from "./ui";
 
 declare global {
   interface Window {
-    qrcode?: (typeNumber: number, errorCorrectionLevel: string) => {
+    qrcode?: (
+      typeNumber: number,
+      errorCorrectionLevel: string
+    ) => {
       addData(data: string): void;
       make(): void;
       createSvgTag(cellSize: number, margin: number): string;
@@ -21,18 +34,15 @@ declare global {
   }
 }
 
-export function updateSendAvailable() {
+function updateSendAvailable() {
   const selected = $("send-asset").value;
   const token = selected === "STX" ? null : state.tokens.find((item) => item.key === selected);
-  const ready = selected === "STX"
-    ? state.stxStatus === "ready"
-    : state.tokensStatus === "ready" && Boolean(token) && !token.balanceUnavailable;
+  const ready =
+    selected === "STX" ? state.stxStatus === "ready" : state.tokensStatus === "ready" && Boolean(token) && !token.balanceUnavailable;
   if (selected === "STX") {
     $("send-available").textContent = ready ? `${formatAmount(state.stxMicroBalance, 6)} STX` : "Unavailable";
   } else {
-    $("send-available").textContent = ready
-      ? `${formatAmount(token.balance, token.decimals ?? 0)} ${token.symbol}`
-      : "Unavailable";
+    $("send-available").textContent = ready ? `${formatAmount(token.balance, token.decimals ?? 0)} ${token.symbol}` : "Unavailable";
   }
   $("btn-send-max").disabled = !ready;
 }
@@ -55,11 +65,11 @@ export function bindSendReceiveEvents() {
     $("receive-network-pill").textContent = network === "mainnet" ? "Mainnet" : "Testnet";
     $("receive-network-pill").classList.toggle("testnet", network === "testnet");
     $("receive-address-full").textContent = acct.address;
-  const qrEl = $("receive-qr");
-  const makeQr = typeof window !== "undefined" ? window.qrcode : undefined;
-  if (makeQr) {
-    try {
-      const qr = makeQr(0, "M");
+    const qrEl = $("receive-qr");
+    const makeQr = typeof window !== "undefined" ? window.qrcode : undefined;
+    if (makeQr) {
+      try {
+        const qr = makeQr(0, "M");
         qr.addData(acct.address);
         qr.make();
         qrEl.innerHTML = qr.createSvgTag(4, 2);
@@ -133,7 +143,10 @@ export function bindSendReceiveEvents() {
     const asset = $("send-asset").value;
     const feePriority = $("send-fee-priority").value as "low" | "standard" | "high" | "custom";
     const customFeeText = $("send-custom-fee").value.trim();
-    if (!sender) { showError("send-error", "Wallet is locked"); return; }
+    if (!sender) {
+      showError("send-error", "Wallet is locked");
+      return;
+    }
     if (!adicityBns.parseBnsRecipient(recipient) && !adicityMetadata.isValidPrincipalOrContract(recipient, sender.network)) {
       showError("send-error", "Invalid Stacks recipient address or BNS name");
       return;

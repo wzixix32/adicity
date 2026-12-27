@@ -26,7 +26,13 @@ import { displayName, startDomTranslations, tr } from "./i18n";
   const id = new URLSearchParams(location.search).get("id");
   const APPROVAL_KEEPALIVE_MS = 10_000;
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
-  const esc = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  const esc = (value: unknown) =>
+    String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
   const microToStx = (value: unknown): string => {
     const text = String(value ?? "").trim();
     if (!/^\d+$/.test(text)) return "";
@@ -70,11 +76,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     try {
       const data = await browser.storage.session.get([SESSION_EXPIRES_KEY, SESSION_METADATA_KEY]);
       const expiresAt = data[SESSION_EXPIRES_KEY];
-      return (
-        typeof expiresAt === "number" &&
-        Date.now() <= expiresAt &&
-        typeof data[SESSION_METADATA_KEY] === "string"
-      );
+      return typeof expiresAt === "number" && Date.now() <= expiresAt && typeof data[SESSION_METADATA_KEY] === "string";
     } catch {
       return false;
     }
@@ -94,11 +96,15 @@ import { displayName, startDomTranslations, tr } from "./i18n";
 
   function renderAccountList(accounts: any[]): string {
     if (!accounts.length) return `<p class="muted">No accounts are available in this wallet.</p>`;
-    return `<div class="account-list">${accounts.map((account: any) => `
+    return `<div class="account-list">${accounts
+      .map(
+        (account: any) => `
       <div class="account-row">
         <div class="account-name">${esc(displayName(account.name || "Account"))}</div>
         <div class="mono">${esc(account.address || "")}</div>
-      </div>`).join("")}
+      </div>`
+      )
+      .join("")}
     </div>`;
   }
 
@@ -176,13 +182,15 @@ import { displayName, startDomTranslations, tr } from "./i18n";
   }
 
   function renderPreviewFields(preview: TransactionPreview): string {
-    const fieldsHtml = (preview.fields || []).map((item) => {
-      const valueClass = ["preview-value", item.mono ? "mono" : "", item.multiline ? "multiline" : ""].filter(Boolean).join(" ");
-      const subClass = `preview-sub${item.subMono ? " mono" : ""}`;
-      return `<div class="preview-label">${esc(item.label)}</div><div class="preview-main">
+    const fieldsHtml = (preview.fields || [])
+      .map((item) => {
+        const valueClass = ["preview-value", item.mono ? "mono" : "", item.multiline ? "multiline" : ""].filter(Boolean).join(" ");
+        const subClass = `preview-sub${item.subMono ? " mono" : ""}`;
+        return `<div class="preview-label">${esc(item.label)}</div><div class="preview-main">
         <div class="${valueClass}">${esc(item.value)}</div>
         ${item.sub ? `<div class="${subClass}">${esc(item.sub)}</div>` : ""}</div>`;
-    }).join("");
+      })
+      .join("");
     const warningsHtml = (preview.warnings || []).map((warning) => `<p class="preview-warning">${esc(warning)}</p>`).join("");
     return `<div class="preview-fields">${fieldsHtml}</div>${warningsHtml}`;
   }
@@ -217,8 +225,11 @@ import { displayName, startDomTranslations, tr } from "./i18n";
     const hasRequestedFee = requestedFee !== undefined && requestedFee !== null && String(requestedFee).trim() !== "";
     const priority = hasRequestedFee
       ? "custom"
-      : (["low", "standard", "high"].includes(request.params?.feePriority) ? request.params.feePriority : "low");
-    const priorityField = isTransaction ? `
+      : ["low", "standard", "high"].includes(request.params?.feePriority)
+        ? request.params.feePriority
+        : "low";
+    const priorityField = isTransaction
+      ? `
       <label>Network fee
         <select id="approval-priority">
           <option value="low"${priority === "low" ? " selected" : ""}>Low</option>
@@ -229,7 +240,8 @@ import { displayName, startDomTranslations, tr } from "./i18n";
       </label>
       <label id="approval-custom-fee-label" class="${priority === "custom" ? "" : "hidden"}">Custom fee (STX)
         <input id="approval-custom-fee" type="text" inputmode="decimal" value="${esc(hasRequestedFee ? microToStx(requestedFee) : "")}">
-      </label>` : "";
+      </label>`
+      : "";
     if (isConnectRequest) {
       app.innerHTML = `
         <h1>Connect site</h1>
@@ -417,7 +429,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
       }
       try {
         const payload: Record<string, unknown> = { type: "APPROVE", id };
-        if (!isConnectRequest) payload.quoteId = quoteId as string;
+        if (!isConnectRequest) payload.quoteId = quoteId;
         if (!isConnectRequest) {
           const passwordInput = optionalById<HTMLInputElement>("approval-password");
           payload.password = passwordInput?.value || "";
@@ -456,7 +468,7 @@ import { displayName, startDomTranslations, tr } from "./i18n";
   browser.storage.onChanged.addListener(async (changes, areaName) => {
     if (areaName !== "session") return;
     if (!(SESSION_EXPIRES_KEY in changes)) return;
-    if (view === "locked" && await isUnlocked()) {
+    if (view === "locked" && (await isUnlocked())) {
       await loadRequest();
     } else if (view === "request" && !(await isUnlocked()) && currentRequest) {
       showLocked();

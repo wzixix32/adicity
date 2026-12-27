@@ -3,13 +3,14 @@ import * as adicityAddressBook from "../address-book";
 import { ADDRESS_BOOK_IMPORTED_IDS_KEY } from "../constants";
 import { tr } from "../i18n";
 import * as adicityBns from "../bns";
+import type { Network } from "../wallet";
 import { state } from "./state";
 import { storage } from "./storage";
 import { shortAddress } from "./format";
 import { $ } from "./dom";
 import { activeAccount, activeNetwork, errorMessage, requireInlineConfirm, setButtonBusy, showError, showToast, showView } from "./ui";
-/** @param {string} selectId @param {string} groupId @param {import("../wallet").Network} network */
-export function populateAddressBookSelect(selectId: string, groupId: string, network: import("../wallet").Network) {
+/** @param {string} selectId @param {string} groupId @param {Network} network */
+export function populateAddressBookSelect(selectId: string, groupId: string, network: Network) {
   const select = $(selectId) as HTMLSelectElement;
   const group = $(groupId) as HTMLElement;
   if (!select || !group) return;
@@ -42,7 +43,8 @@ export function bindAddressBookSelect(selectId: string, recipientId: string) {
   });
   recipient.addEventListener("input", () => {
     const account = activeAccount();
-    const match = account && state.addressBook.find((entry) => entry.network === account.network && entry.address === recipient.value.trim());
+    const match =
+      account && state.addressBook.find((entry) => entry.network === account.network && entry.address === recipient.value.trim());
     select.value = match ? match.address : "";
   });
 }
@@ -89,7 +91,8 @@ export function renderAddressBookView() {
     const bnsLine = document.createElement("div");
     bnsLine.className = "token-sub address-book-bns hidden";
     meta.append(name, detail, bnsLine);
-    void adicityBns.getBnsProfile(entry.address, entry.network)
+    void adicityBns
+      .getBnsProfile(entry.address, entry.network)
       .then((profile) => {
         if (!bnsLine.isConnected || !profile.names.length) return;
         const primaryFqdn = profile.primary?.fqdn || "";
@@ -105,7 +108,8 @@ export function renderAddressBookView() {
     edit.type = "button";
     edit.title = "Edit address";
     edit.setAttribute("aria-label", edit.title);
-    edit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>';
+    edit.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>';
     edit.addEventListener("click", () => {
       state.addressBookEditId = entry.id;
       $("address-book-name").value = entry.name;
@@ -151,9 +155,7 @@ export async function submitAddressBookEntry() {
   try {
     const addressInput = $("address-book-address").value.trim();
     const network = activeNetwork();
-    const parsedBns = adicityMetadata.isValidPrincipalOrContract(addressInput, network)
-      ? null
-      : adicityBns.parseBnsRecipient(addressInput);
+    const parsedBns = adicityMetadata.isValidPrincipalOrContract(addressInput, network) ? null : adicityBns.parseBnsRecipient(addressInput);
     let address = addressInput;
     let bnsLabel = "";
     if (parsedBns) {
@@ -192,9 +194,8 @@ export interface ImportedAddressBookState {
 export function normalizeImportedAddressBookState(value: unknown) {
   const source = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   /** @param {unknown} raw @returns {string[]} */
-  const strings = (raw: unknown) => Array.isArray(raw)
-    ? [...new Set(raw.map((item) => typeof item === "string" ? item.trim() : "").filter(Boolean))]
-    : [];
+  const strings = (raw: unknown) =>
+    Array.isArray(raw) ? [...new Set(raw.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean))] : [];
   return {
     version: 1,
     importedPrivateAccountIds: strings(source.importedPrivateAccountIds),
@@ -221,7 +222,7 @@ export async function saveImportedAddressBookState(record: ImportedAddressBookSt
 }
 
 /** @param {Array<{ address: string, name?: string }>} candidates */
-export async function rememberAddressBookCandidates(candidates: Array<{ address: string, name?: string }>) {
+export async function rememberAddressBookCandidates(candidates: Array<{ address: string; name?: string }>) {
   if (!candidates.length) return true;
   try {
     state.addressBook = await adicityAddressBook.rememberAddressBookEntries(candidates);
@@ -236,8 +237,7 @@ export async function collectImportedPrivateAccounts() {
   if (!state.unlocked || !state.vault) return;
   const record = await readImportedAddressBookState();
   const seen = new Set(record.importedPrivateAccountIds);
-  const imported = (state.vault.privateAccounts || [])
-    .filter((account) => account && !seen.has(account.id));
+  const imported = (state.vault.privateAccounts || []).filter((account) => account && !seen.has(account.id));
   if (!imported.length) return;
   const saved = await rememberAddressBookCandidates(imported.map((account) => ({ address: account.address, name: account.name })));
   if (!saved) return;

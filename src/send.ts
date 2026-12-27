@@ -9,11 +9,7 @@ import {
   Pc,
 } from "@stacks/transactions";
 import type { StacksNetwork } from "@stacks/network";
-import {
-  getSigningCredentials,
-  getSigningCredentialsForAddress,
-  type Network,
-} from "./wallet";
+import { getSigningCredentials, getSigningCredentialsForAddress, type Network } from "./wallet";
 import { fetchWithTimeout } from "./metadata";
 import { getRpcUrl, getStacksNetwork } from "./rpc";
 import { isValidPrincipalOrContract, parseContract } from "./address";
@@ -141,7 +137,11 @@ export async function previewSip10Transfer(
       network,
       fee: 0n,
       nonce,
-      postConditions: [Pc.principal(account.address).willSendEq(amountValue).ft(contract as `${string}.${string}`, assetName)],
+      postConditions: [
+        Pc.principal(account.address)
+          .willSendEq(amountValue)
+          .ft(contract as `${string}.${string}`, assetName),
+      ],
       postConditionMode: PostConditionMode.Deny,
     })
   );
@@ -196,19 +196,13 @@ export async function sendStx(recipient: string, amount: string, options: SendOp
         nonce,
       });
     let tx = await build(0n);
-    const fee = parseCustomFee(options.fee) ?? await estimateTransactionFee(tx, network, options.feePriority);
+    const fee = parseCustomFee(options.fee) ?? (await estimateTransactionFee(tx, network, options.feePriority));
     tx = await build(fee);
     return broadcastStacksTransaction(tx, network);
   });
 }
 
-export async function sendNft(
-  contract: string,
-  assetName: string,
-  tokenId: string,
-  recipient: string,
-  options: SendOptions
-) {
+export async function sendNft(contract: string, assetName: string, tokenId: string, recipient: string, options: SendOptions) {
   const account = await signingAccount(options);
   const network = await getStacksNetwork(account.network);
   const { address: contractAddress, name: contractName } = parseContract(contract, account.network);
@@ -236,19 +230,13 @@ export async function sendNft(
         postConditionMode: PostConditionMode.Deny,
       });
     let tx = await build(0n);
-    const fee = parseCustomFee(options.fee) ?? await estimateTransactionFee(tx, network, options.feePriority);
+    const fee = parseCustomFee(options.fee) ?? (await estimateTransactionFee(tx, network, options.feePriority));
     tx = await build(fee);
     return broadcastStacksTransaction(tx, network);
   });
 }
 
-export async function sendSip10(
-  contract: string,
-  recipient: string,
-  amount: string,
-  assetNameInput: string,
-  options: SendOptions
-) {
+export async function sendSip10(contract: string, recipient: string, amount: string, assetNameInput: string, options: SendOptions) {
   const account = await signingAccount(options);
   const networkName = account.network;
   const network = await getStacksNetwork(networkName);
@@ -267,11 +255,15 @@ export async function sendSip10(
         network,
         fee,
         nonce,
-        postConditions: [Pc.principal(account.address).willSendEq(amountValue).ft(contract as `${string}.${string}`, assetName)],
+        postConditions: [
+          Pc.principal(account.address)
+            .willSendEq(amountValue)
+            .ft(contract as `${string}.${string}`, assetName),
+        ],
         postConditionMode: PostConditionMode.Deny,
       });
     let tx = await build(0n);
-    const fee = parseCustomFee(options.fee) ?? await estimateTransactionFee(tx, network, options.feePriority);
+    const fee = parseCustomFee(options.fee) ?? (await estimateTransactionFee(tx, network, options.feePriority));
     tx = await build(fee);
     return broadcastStacksTransaction(tx, network);
   });

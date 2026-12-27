@@ -20,15 +20,10 @@ export function bindAddTokenEvents() {
     list.textContent = "";
     if (!acct) return;
     try {
-      const [holdings, stored] = await Promise.all([
-        adicityAssetHoldings.getAddressAssetHoldings(acct.address, network),
-        loadTokenStore(),
-      ]);
+      const [holdings, stored] = await Promise.all([adicityAssetHoldings.getAddressAssetHoldings(acct.address, network), loadTokenStore()]);
       if (sequence !== tokenScanSequence) return;
       const saved = new Set(stored[network] || []);
-      const suggestions = holdings.fungibleTokens.filter(
-        (item) => !saved.has(`${item.contract}::${item.assetName}`)
-      );
+      const suggestions = holdings.fungibleTokens.filter((item) => !saved.has(`${item.contract}::${item.assetName}`));
       for (const item of suggestions) {
         appendSuggestionRow(list, {
           contract: item.contract,

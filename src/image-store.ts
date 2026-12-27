@@ -118,12 +118,7 @@ export async function storeImageBlob(source: string, blob: Blob): Promise<void> 
   const key = String(source ?? "").trim();
   if (!key || !(blob instanceof Blob)) return;
   const bytes = blob.size;
-  if (
-    !Number.isFinite(bytes) ||
-    bytes <= 0 ||
-    bytes > IMAGE_CACHE_MAX_ENTRY_BYTES ||
-    bytes > IMAGE_CACHE_MAX_BYTES
-  ) {
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > IMAGE_CACHE_MAX_ENTRY_BYTES || bytes > IMAGE_CACHE_MAX_BYTES) {
     return;
   }
   const database = await openDatabase();

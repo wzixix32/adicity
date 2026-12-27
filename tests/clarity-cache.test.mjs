@@ -18,12 +18,7 @@ await build({
   logLevel: "silent",
 });
 const cacheModule = await import(pathToFileURL(outfile).href);
-const {
-  CLARITY_CACHE_MAX_BYTES,
-  clearClarityCache,
-  getClarityCacheStats,
-  loadClarityCache,
-} = cacheModule;
+const { CLARITY_CACHE_MAX_BYTES, clearClarityCache, getClarityCacheStats, loadClarityCache } = cacheModule;
 
 const API = "https://api.testnet.hiro.so";
 const ADDRESS = "ST33JPS5HYPZA45RYAW2K33R9GT1RQBDYQ9S0SNH2";

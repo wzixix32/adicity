@@ -1,7 +1,7 @@
 import {
   Cl,
   Pc,
-  PostConditionMode,
+  type PostConditionMode,
   addressFromVersionHash,
   addressToString,
   deserializeTransaction,
@@ -16,18 +16,14 @@ import type { ClaritySimulationRequest } from "./clarity-simulation";
 import { getRpcUrl } from "./rpc";
 import { clarityPostConditionMode } from "./preview-format";
 import { readSponsorTransactionHex } from "./sponsored";
-import {
-  parseNftAssetIdentifier,
-  parsePostConditionMode,
-  parseUintClarityValue,
-} from "./tx";
+import { parseNftAssetIdentifier, parsePostConditionMode, parseUintClarityValue } from "./tx";
 import type { PublicAccount } from "./wallet";
 
 export async function buildClaritySimulationRequest(
   method: string,
   params: any,
   account: PublicAccount,
-  stacksNetwork: StacksNetwork,
+  stacksNetwork: StacksNetwork
 ): Promise<ClaritySimulationRequest | undefined> {
   if (method === "stx_callContract") {
     const { address, name } = parseContract(String(params?.contract ?? ""), account.network);
@@ -73,7 +69,9 @@ export async function buildClaritySimulationRequest(
     const { address, name } = parseContract(contract, account.network);
     const tokenId = parseUintClarityValue(params?.assetId);
     const recipient = String(params?.recipient ?? "");
-    const postCondition = Pc.principal(account.address).willSendAsset().nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId));
+    const postCondition = Pc.principal(account.address)
+      .willSendAsset()
+      .nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId));
     return {
       kind: "call",
       sender: account.address,
@@ -81,19 +79,14 @@ export async function buildClaritySimulationRequest(
       apiUrl: await getRpcUrl(account.network),
       contract: `${address}.${name}`,
       functionName: "transfer",
-      functionArgs: [
-        serializeCV(Cl.uint(tokenId)),
-        serializeCV(Cl.principal(account.address)),
-        serializeCV(Cl.principal(recipient)),
-      ],
+      functionArgs: [serializeCV(Cl.uint(tokenId)), serializeCV(Cl.principal(account.address)), serializeCV(Cl.principal(recipient))],
       postConditions: [postConditionToHex(postCondition)],
       postConditionMode: "deny",
     };
   }
   if (method !== "stx_signTransaction" && method !== "stx_sponsorTransaction") return undefined;
-  const raw = method === "stx_sponsorTransaction"
-    ? readSponsorTransactionHex(params, account.network)
-    : (params?.transaction || params?.txHex);
+  const raw =
+    method === "stx_sponsorTransaction" ? readSponsorTransactionHex(params, account.network) : params?.transaction || params?.txHex;
   if (!raw) return undefined;
   let tx: any;
   try {
@@ -112,7 +105,7 @@ export async function buildClaritySimulationRequest(
     return undefined;
   }
   const payload = tx.payload;
-  const contractAddress = addressToString(payload.contractAddress as any);
+  const contractAddress = addressToString(payload.contractAddress);
   const contractName = String(payload.contractName?.content ?? "");
   const functionName = String(payload.functionName?.content ?? "");
   const functionArgs = Array.isArray(payload.functionArgs) ? payload.functionArgs : [];

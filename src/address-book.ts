@@ -49,10 +49,11 @@ function candidateName(value: unknown, address: string): string {
 }
 
 function sortEntries(entries: AddressBookEntry[]): AddressBookEntry[] {
-  return [...entries].sort((left, right) =>
-    left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) ||
-    left.network.localeCompare(right.network) ||
-    left.address.localeCompare(right.address)
+  return [...entries].sort(
+    (left, right) =>
+      left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) ||
+      left.network.localeCompare(right.network) ||
+      left.address.localeCompare(right.address)
   );
 }
 

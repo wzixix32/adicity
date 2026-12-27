@@ -7,12 +7,38 @@ import { tr } from "../i18n";
 import * as adicityBns from "../bns";
 import { state } from "./state";
 import { storage } from "./storage";
-import { COLLECTIBLE_COLLECTIONS_KEY, findNftCollection, findNftItem, loadNftCollectionStore, nftCollectionKey, nftCollectionName, parseNftCollectionEntry } from "./data";
+import {
+  COLLECTIBLE_COLLECTIONS_KEY,
+  findNftCollection,
+  findNftItem,
+  loadNftCollectionStore,
+  nftCollectionKey,
+  nftCollectionName,
+  parseNftCollectionEntry,
+} from "./data";
 import { fetchBalances } from "./dashboard";
 import { $ } from "./dom";
 import { appendSuggestionRow } from "./events-shared";
-import { openNftSend, refreshNftCollectionDetail, refreshNftDetail, renderNftCollectionDetail, renderNftDetail, saveNftCollection, showSendReview } from "./nft";
-import { activeAccount, activeNetwork, errorMessage, requireInlineConfirm, setButtonBusy, setDashboardTab, showError, showToast, showView } from "./ui";
+import {
+  openNftSend,
+  refreshNftCollectionDetail,
+  refreshNftDetail,
+  renderNftCollectionDetail,
+  renderNftDetail,
+  saveNftCollection,
+  showSendReview,
+} from "./nft";
+import {
+  activeAccount,
+  activeNetwork,
+  errorMessage,
+  requireInlineConfirm,
+  setButtonBusy,
+  setDashboardTab,
+  showError,
+  showToast,
+  showView,
+} from "./ui";
 
 export function bindCollectibleEvents() {
   let nftScanSequence = 0;
@@ -31,9 +57,7 @@ export function bindCollectibleEvents() {
       ]);
       if (sequence !== nftScanSequence) return;
       const saved = new Set(stored[network] || []);
-      const suggestions = holdings.nftCollections.filter(
-        (item) => !saved.has(nftCollectionKey(item.contract, item.assetName))
-      );
+      const suggestions = holdings.nftCollections.filter((item) => !saved.has(nftCollectionKey(item.contract, item.assetName)));
       for (const item of suggestions) {
         appendSuggestionRow(list, {
           contract: item.contract,

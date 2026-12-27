@@ -3,11 +3,7 @@ import { sha256 } from "@noble/hashes/sha256";
 import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { HDKey } from "@scure/bip32";
-import {
-  getAddressFromPrivateKey,
-  privateKeyToPublic,
-  publicKeyToHex,
-} from "@stacks/transactions";
+import { getAddressFromPrivateKey, privateKeyToPublic, publicKeyToHex } from "@stacks/transactions";
 import { WalletError, type AccountMeta, type Network, type ParsedDerivationPath } from "./wallet-types";
 import { bytesToHex } from "./wallet-crypto";
 

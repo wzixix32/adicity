@@ -538,19 +538,7 @@ const ZH_PATTERNS: Array<[RegExp, string]> = [
   [/^(.*) sends (.*)$/, "$1 發送 $2"],
 ];
 
-const SKIP_SELECTOR = [
-  "script", "style", "noscript", "textarea", "pre", "code",
-  ".lang", ".mnemonic-reveal", ".address-full", ".token-name", ".token-amt",
-  ".connected-site-origin", ".detail-token-name", ".detail-token-symbol",
-  ".detail-token-contract", ".detail-token-asset", ".detail-token-uri",
-  ".nft-detail-name", ".nft-detail-description", ".nft-detail-owner",
-  ".nft-detail-contract", ".nft-detail-asset", ".nft-detail-uri",
-  ".nft-collection-name", ".nft-collection-contract",
-  ".nft-send-preview-name", ".nft-send-preview-collection",
-  "#dash-account-name", "#dash-wallet-name",
-  "#receive-account-name", "#receive-wallet-name", "#add-account-path",
-  ".account-name", ".suggestion-row",
-].join(",");
+const SKIP_SELECTOR = ["script", "style", "noscript", "textarea", "pre", "code", ".lang", ".mnemonic-reveal", ".address-full", ".token-name", ".token-amt", ".connected-site-origin", ".detail-token-name", ".detail-token-symbol", ".detail-token-contract", ".detail-token-asset", ".detail-token-uri", ".nft-detail-name", ".nft-detail-description", ".nft-detail-owner", ".nft-detail-contract", ".nft-detail-asset", ".nft-detail-uri", ".nft-collection-name", ".nft-collection-contract", ".nft-send-preview-name", ".nft-send-preview-collection", "#dash-account-name", "#dash-wallet-name", "#receive-account-name", "#receive-wallet-name", "#add-account-path", ".account-name", ".suggestion-row"].join(",");
 
 function readStoredLanguage(): Language | null {
   try {

@@ -21,11 +21,14 @@
       });
       window.postMessage({ source: "adicity-content", id: data.id, result: response?.result, error: response?.error }, "*");
     } catch (error) {
-      window.postMessage({
-        source: "adicity-content",
-        id: data.id,
-        error: { code: -32603, message: error instanceof Error ? error.message : String(error) },
-      }, "*");
+      window.postMessage(
+        {
+          source: "adicity-content",
+          id: data.id,
+          error: { code: -32603, message: error instanceof Error ? error.message : String(error) },
+        },
+        "*"
+      );
     }
   });
 })();

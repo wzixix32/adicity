@@ -26,7 +26,9 @@ function memoryArea() {
     async remove(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
     },
-    async clear() { data.clear(); },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -36,7 +38,15 @@ globalThis.browser = { storage: { local, session } };
 
 const directory = mkdtempSync(join(tmpdir(), "adicity-wallet-test-"));
 const outfile = join(directory, "wallet.cjs");
-await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile, logLevel: "silent", plugins: [argon2TestPlugin()] });
+await build({
+  entryPoints: ["src/wallet.ts"],
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  outfile,
+  logLevel: "silent",
+  plugins: [argon2TestPlugin()],
+});
 const wallet = createRequire(import.meta.url)(outfile);
 after(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -89,13 +99,7 @@ function base64ToBytes(value) {
 async function readEncryptedMetadata() {
   const envelope = structuredClone(local.data.get("adicity.vault"));
   const metadataKey = session.data.get("adicity.session.metadataKey");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    base64ToBytes(metadataKey),
-    { name: "AES-GCM" },
-    false,
-    ["decrypt", "encrypt"]
-  );
+  const key = await crypto.subtle.importKey("raw", base64ToBytes(metadataKey), { name: "AES-GCM" }, false, ["decrypt", "encrypt"]);
   const plaintext = await crypto.subtle.decrypt(
     {
       name: "AES-GCM",
@@ -172,10 +176,7 @@ test("new and changed passwords must meet the UTF-8 bit-length floor", async () 
     /at least 64 bits when encoded as UTF-8/
   );
   await wallet.createVault(wallet.newMnemonic(), PASSWORD, "testnet", "Test Wallet");
-  await assert.rejects(
-    () => wallet.changePassword(PASSWORD, "ééé"),
-    /at least 64 bits when encoded as UTF-8/
-  );
+  await assert.rejects(() => wallet.changePassword(PASSWORD, "ééé"), /at least 64 bits when encoded as UTF-8/);
   await wallet.changePassword(PASSWORD, NEW_PASSWORD);
   await wallet.verifyVaultPassword(NEW_PASSWORD);
 });
@@ -232,14 +233,8 @@ test("signing credentials stay bound to an approved address", async () => {
   assert.equal(forDerived.address, approved.address);
   const forPrivate = await wallet.getSigningCredentialsForAddress(PASSWORD, imported.address, imported.network);
   assert.equal(forPrivate.privateKey, PRIVATE_KEY);
-  await assert.rejects(
-    () => wallet.getSigningCredentialsForAddress(WRONG, approved.address, approved.network),
-    /Incorrect password/
-  );
-  await assert.rejects(
-    () => wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, "mainnet"),
-    /Account not found/
-  );
+  await assert.rejects(() => wallet.getSigningCredentialsForAddress(WRONG, approved.address, approved.network), /Incorrect password/);
+  await assert.rejects(() => wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, "mainnet"), /Account not found/);
 
   await wallet.selectAccount(imported.id);
   const afterSwitch = await wallet.getSigningCredentialsForAddress(PASSWORD, approved.address, approved.network);

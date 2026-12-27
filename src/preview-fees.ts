@@ -24,7 +24,10 @@ import {
 } from "./tx";
 import type { Network, PublicAccount } from "./wallet";
 
-export function resolveFeeChoice(params: any, options: PreviewOptions): { kind: "custom"; fee: bigint } | { kind: "priority"; priority: FeePriority } {
+export function resolveFeeChoice(
+  params: any,
+  options: PreviewOptions
+): { kind: "custom"; fee: bigint } | { kind: "priority"; priority: FeePriority } {
   if (options.fee !== undefined && options.fee !== null) {
     const fee = parseCustomFee(options.fee);
     if (fee !== null) return { kind: "custom", fee };
@@ -71,7 +74,11 @@ async function buildUnsignedTransaction(method: string, params: any, account: Pu
       contractName,
       functionName: "transfer",
       functionArgs: [Cl.uint(amount), Cl.principal(account.address), Cl.principal(String(params?.recipient ?? "")), Cl.none()],
-      postConditions: [Pc.principal(account.address).willSendEq(amount).ft(contractPart as `${string}.${string}`, assetName)],
+      postConditions: [
+        Pc.principal(account.address)
+          .willSendEq(amount)
+          .ft(contractPart as `${string}.${string}`, assetName),
+      ],
       postConditionMode: PostConditionMode.Deny,
       ...common,
     });
@@ -85,7 +92,11 @@ async function buildUnsignedTransaction(method: string, params: any, account: Pu
       contractName,
       functionName: "transfer",
       functionArgs: [Cl.uint(tokenId), Cl.principal(account.address), Cl.principal(String(params?.recipient ?? ""))],
-      postConditions: [Pc.principal(account.address).willSendAsset().nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId))],
+      postConditions: [
+        Pc.principal(account.address)
+          .willSendAsset()
+          .nft(`${contract}::${assetName}` as `${string}.${string}::${string}`, Cl.uint(tokenId)),
+      ],
       postConditionMode: PostConditionMode.Deny,
       ...common,
     });

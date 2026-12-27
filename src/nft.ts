@@ -177,17 +177,11 @@ async function loadNftMetadataFromUri(uri: string, noCache: boolean): Promise<Nf
   return result;
 }
 
-async function loadHiroNftMetadata(
-  contract: string,
-  tokenId: string,
-  network: Network,
-  noCache = false
-): Promise<NftMetadataResult> {
+async function loadHiroNftMetadata(contract: string, tokenId: string, network: Network, noCache = false): Promise<NftMetadataResult> {
   const base = await getRpcUrl(network);
-  const response = await fetchWithTimeout(
-    base + "/metadata/v1/nft/" + encodeURIComponent(contract) + "/" + encodeURIComponent(tokenId),
-    { cache: noCache ? "no-store" : "default" }
-  );
+  const response = await fetchWithTimeout(base + "/metadata/v1/nft/" + encodeURIComponent(contract) + "/" + encodeURIComponent(tokenId), {
+    cache: noCache ? "no-store" : "default",
+  });
   if (!response.ok) throw new Error("Collectible metadata API HTTP " + response.status);
   const data = await readJsonWithLimit<HiroNftMetadataResponse>(response);
   const metadata = asMetadataObject(data.metadata) as NftMetadata | null;
@@ -373,9 +367,7 @@ async function loadNftMetadata(
   refresh: boolean
 ): Promise<NftMetadataResult> {
   const inflightKey = `${network}:${contract}:${assetName}:${tokenId}:${uri}:${refresh ? "1" : "0"}`;
-  return runInFlight(inflightNftMetadata, inflightKey, () =>
-    loadNftMetadataUncached(contract, assetName, tokenId, uri, network, refresh)
-  );
+  return runInFlight(inflightNftMetadata, inflightKey, () => loadNftMetadataUncached(contract, assetName, tokenId, uri, network, refresh));
 }
 
 export async function resolveNftAssetNames(contract: string, network: Network): Promise<string[]> {
@@ -383,11 +375,7 @@ export async function resolveNftAssetNames(contract: string, network: Network): 
   const label = network === "mainnet" ? "Mainnet" : "Testnet";
   const base = await getRpcUrl(network);
   const response = await fetchWithTimeout(
-    base +
-      "/v2/contracts/interface/" +
-      encodeURIComponent(parsed.address) +
-      "/" +
-      encodeURIComponent(parsed.name)
+    base + "/v2/contracts/interface/" + encodeURIComponent(parsed.address) + "/" + encodeURIComponent(parsed.name)
   );
   if (response.status === 404) throw new Error("Contract not found on " + label + ": " + contract);
   if (!response.ok) throw new Error("Unable to read contract on " + label + " (HTTP " + response.status + ")");
@@ -395,21 +383,13 @@ export async function resolveNftAssetNames(contract: string, network: Network): 
     functions?: Array<{ name?: string }>;
     non_fungible_tokens?: Array<{ name?: string }>;
   }>(response);
-  const functions = new Set(
-    (data.functions || []).map((item) => item.name).filter((value): value is string => Boolean(value))
-  );
+  const functions = new Set((data.functions || []).map((item) => item.name).filter((value): value is string => Boolean(value)));
   const required = ["get-last-token-id", "get-token-uri", "get-owner", "transfer"];
   const missing = required.filter((fn) => !functions.has(fn));
   if (missing.length) {
     throw new Error(contract + " does not expose the SIP-009 interface (" + missing.join(", ") + " missing)");
   }
-  const names = [
-    ...new Set(
-      (data.non_fungible_tokens || [])
-        .map((item) => item.name)
-        .filter((value): value is string => Boolean(value))
-    ),
-  ];
+  const names = [...new Set((data.non_fungible_tokens || []).map((item) => item.name).filter((value): value is string => Boolean(value)))];
   if (!names.length) throw new Error("No non-fungible token found in " + contract + " on " + label);
   return names;
 }
@@ -473,16 +453,11 @@ export async function getNftInfo(
       issues.push("bns: " + (error instanceof Error ? error.message : String(error)));
     }
   }
-  const name =
-    bnsName ||
-    (typeof metadata?.name === "string" && metadata.name.trim()) ||
-    cleanedAsset + " #" + numericTokenId.toString();
+  const name = bnsName || (typeof metadata?.name === "string" && metadata.name.trim()) || cleanedAsset + " #" + numericTokenId.toString();
   const description = typeof metadata?.description === "string" ? metadata.description : "";
   const attributes = normalizeNftAttributes(metadata);
-  const externalUrl =
-    typeof metadata?.external_url === "string" ? resolveGatewayUrl(metadata.external_url) : null;
-  const animationUrl =
-    typeof metadata?.animation_url === "string" ? resolveGatewayUrl(metadata.animation_url) : null;
+  const externalUrl = typeof metadata?.external_url === "string" ? resolveGatewayUrl(metadata.external_url) : null;
+  const animationUrl = typeof metadata?.animation_url === "string" ? resolveGatewayUrl(metadata.animation_url) : null;
   const finalTokenUri = tokenUri || loaded?.uri || null;
   const ownerUnavailable = issues.some((issue) => issue.startsWith("get-owner:"));
   const ownerMissing = !ownerUnavailable && !onChainOwner;

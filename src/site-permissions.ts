@@ -48,32 +48,28 @@ export async function listConnectedSitePermissions(): Promise<ConnectedSitePermi
   }
 }
 
-export async function hasConnectedSitePermission(
-  origin: string,
-  account: { address: string; network: Network }
-): Promise<boolean> {
+export async function hasConnectedSitePermission(origin: string, account: { address: string; network: Network }): Promise<boolean> {
   if (!origin) return false;
-  return (await listConnectedSitePermissions()).some((permission) =>
-    permission.origin === origin && permission.address === account.address && permission.network === account.network
+  return (await listConnectedSitePermissions()).some(
+    (permission) => permission.origin === origin && permission.address === account.address && permission.network === account.network
   );
 }
 
-export async function addConnectedSitePermission(
-  origin: string,
-  account: { address: string; network: Network }
-): Promise<void> {
+export async function addConnectedSitePermission(origin: string, account: { address: string; network: Network }): Promise<void> {
   if (!origin) return;
   const permissions = await listConnectedSitePermissions();
-  if (permissions.some((permission) => permissionKey(permission.origin, permission.address, permission.network) === permissionKey(origin, account.address, account.network))) return;
+  if (
+    permissions.some(
+      (permission) =>
+        permissionKey(permission.origin, permission.address, permission.network) === permissionKey(origin, account.address, account.network)
+    )
+  )
+    return;
   permissions.push({ origin, address: account.address, network: account.network, connectedAt: Date.now() });
   await browser.storage.local.set({ [CONNECTED_SITES_KEY]: permissions });
 }
 
-export async function removeConnectedSitePermission(
-  origin: string,
-  address: string,
-  network: Network
-): Promise<void> {
+export async function removeConnectedSitePermission(origin: string, address: string, network: Network): Promise<void> {
   const permissions = await listConnectedSitePermissions();
   await browser.storage.local.set({
     [CONNECTED_SITES_KEY]: permissions.filter(
@@ -82,16 +78,11 @@ export async function removeConnectedSitePermission(
   });
 }
 
-export async function removeConnectedSitePermissionsForAccounts(
-  accounts: Array<{ address: string; network: Network }>
-): Promise<void> {
+export async function removeConnectedSitePermissionsForAccounts(accounts: Array<{ address: string; network: Network }>): Promise<void> {
   if (!accounts.length) return;
   const permissions = await listConnectedSitePermissions();
   const remaining = permissions.filter(
-    (permission) =>
-      !accounts.some(
-        (account) => permission.address === account.address && permission.network === account.network
-      )
+    (permission) => !accounts.some((account) => permission.address === account.address && permission.network === account.network)
   );
   if (remaining.length === permissions.length) return;
   await browser.storage.local.set({ [CONNECTED_SITES_KEY]: remaining });

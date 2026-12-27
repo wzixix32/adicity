@@ -13,13 +13,14 @@ const activity = createRequire(import.meta.url)(outfile);
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 test("normalizes activity pages and pagination flags", () => {
-  const page = activity.normalizeActivityPage({
-    total: 45,
-    results: [
-      { tx: { tx_id: "a", nft_transfers: null, ft_transfers: undefined }, stx_transfers: [{ to: "x" }] },
-      { tx_id: "b" },
-    ],
-  }, 20, 20);
+  const page = activity.normalizeActivityPage(
+    {
+      total: 45,
+      results: [{ tx: { tx_id: "a", nft_transfers: null, ft_transfers: undefined }, stx_transfers: [{ to: "x" }] }, { tx_id: "b" }],
+    },
+    20,
+    20
+  );
   assert.equal(page.items.length, 2);
   assert.equal(page.items[0].tx_id, "a");
   assert.deepEqual(page.items[0].nft_transfers, []);

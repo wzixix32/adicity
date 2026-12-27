@@ -17,9 +17,15 @@ function memoryArea() {
       if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
       return {};
     },
-    async set(items) { for (const [key, value] of Object.entries(items)) data.set(key, value); },
-    async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key); },
-    async clear() { data.clear(); },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    async remove(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -30,8 +36,24 @@ globalThis.browser = { storage: { local, session } };
 const directory = mkdtempSync(join(tmpdir(), "adicity-sip018-test-"));
 const walletFile = join(directory, "wallet.cjs");
 const sip018File = join(directory, "sip018.cjs");
-await build({ entryPoints: ["src/wallet.ts"], bundle: true, format: "cjs", platform: "node", outfile: walletFile, logLevel: "silent", plugins: [argon2TestPlugin()] });
-await build({ entryPoints: ["src/sip018.ts"], bundle: true, format: "cjs", platform: "node", outfile: sip018File, logLevel: "silent", plugins: [argon2TestPlugin()] });
+await build({
+  entryPoints: ["src/wallet.ts"],
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  outfile: walletFile,
+  logLevel: "silent",
+  plugins: [argon2TestPlugin()],
+});
+await build({
+  entryPoints: ["src/sip018.ts"],
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  outfile: sip018File,
+  logLevel: "silent",
+  plugins: [argon2TestPlugin()],
+});
 const wallet = createRequire(import.meta.url)(walletFile);
 const sip018 = createRequire(import.meta.url)(sip018File);
 after(() => rmSync(directory, { recursive: true, force: true }));
@@ -58,5 +80,8 @@ test("signs SIP-018 input with active-network chain-id and supports additional d
 
   await assert.rejects(() => sip018.signSip018Input(PASSWORD, { ...base, name: "" }), /Domain name is required/);
   await assert.rejects(() => sip018.signSip018Input(PASSWORD, { ...base, message: "nothex" }), /hex-encoded Clarity data/);
-  await assert.rejects(() => sip018.signSip018Input(PASSWORD, { ...base, additionalFields: JSON.stringify({ "chain-id": "0x01" }) }), /reserved/);
+  await assert.rejects(
+    () => sip018.signSip018Input(PASSWORD, { ...base, additionalFields: JSON.stringify({ "chain-id": "0x01" }) }),
+    /reserved/
+  );
 });

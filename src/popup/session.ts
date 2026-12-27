@@ -5,6 +5,7 @@ import { storage } from "./storage";
 import { scheduleImportedAddressCollection } from "./address-book";
 import { $ } from "./dom";
 import { clearUnlockPasswordField, showError, showView } from "./ui";
+import type { Network } from "../wallet";
 export let sessionExpiryTimer: number | null = null;
 
 // --- Session & Vault Operations ---
@@ -17,8 +18,8 @@ export async function refreshVaultState() {
   if (state.unlocked) scheduleImportedAddressCollection();
 }
 
-/** @param {string} mnemonic @param {string} password @param {import("../wallet").Network} network @param {string} [walletName] */
-export async function createVault(mnemonic: string, password: string, network: import("../wallet").Network, walletName?: string) {
+/** @param {string} mnemonic @param {string} password @param {Network} network @param {string} [walletName] */
+export async function createVault(mnemonic: string, password: string, network: Network, walletName?: string) {
   await adicityWallet.createVault(mnemonic, password, network, walletName?.trim() || undefined);
   await touchUiSession();
   await refreshVaultState();
@@ -53,10 +54,13 @@ export function scheduleSessionExpiry(expiresAt: number | undefined) {
     void expireUiSession();
     return;
   }
-  sessionExpiryTimer = setTimeout(() => {
-    sessionExpiryTimer = null;
-    void expireUiSession();
-  }, Math.min(delay, 2_147_483_647));
+  sessionExpiryTimer = setTimeout(
+    () => {
+      sessionExpiryTimer = null;
+      void expireUiSession();
+    },
+    Math.min(delay, 2_147_483_647)
+  );
 }
 
 export async function expireUiSession() {

@@ -3,7 +3,17 @@ import { state } from "./state";
 import { fetchBalances, loadMoreActivity } from "./dashboard";
 import { $ } from "./dom";
 import { lockVault, refreshVaultState, unlockVault } from "./session";
-import { activeNetwork, clearUnlockPasswordField, errorMessage, setButtonBusy, setDashboardTab, showError, showToast, showView, updateTabActions } from "./ui";
+import {
+  activeNetwork,
+  clearUnlockPasswordField,
+  errorMessage,
+  setButtonBusy,
+  setDashboardTab,
+  showError,
+  showToast,
+  showView,
+  updateTabActions,
+} from "./ui";
 
 export function bindShellEvents() {
   $("btn-toggle-unlock-pw").addEventListener("click", () => {

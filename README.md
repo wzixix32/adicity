@@ -22,11 +22,11 @@ The content script injects the provider into HTTPS pages and `localhost`/`127.0.
 
 Supported request methods:
 
-| Area | Methods |
-| --- | --- |
-| Connection | `getAddresses`, `stx_getAddresses`, `getInfo` |
-| Transfers and contracts | `stx_transferStx`, `stx_transferSip10Ft`, `stx_transferSip9Nft`, `stx_callContract`, `stx_deployContract` |
-| Signing | `stx_signMessage`, `stx_signStructuredMessage`, `stx_signTransaction`, `stx_sponsorTransaction`, `stx_signHash` |
+| Area                    | Methods                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Connection              | `getAddresses`, `stx_getAddresses`, `getInfo`                                                                   |
+| Transfers and contracts | `stx_transferStx`, `stx_transferSip10Ft`, `stx_transferSip9Nft`, `stx_callContract`, `stx_deployContract`       |
+| Signing                 | `stx_signMessage`, `stx_signStructuredMessage`, `stx_signTransaction`, `stx_sponsorTransaction`, `stx_signHash` |
 
 `getInfo` returns the provider name and version without opening an approval. Connection methods open a connection approval unless the site already has permission for the active account and network. Signing and transaction methods require that permission and open an approval window; provider transfer methods take Stacks addresses rather than BNS names. Provider requests are validated at the background entry point before approval or dispatch; malformed fields and unsupported enum values are rejected. Account or network changes invalidate pending approvals.
 
@@ -59,14 +59,14 @@ Approval windows show the site origin, request details and raw request JSON, tra
 
 ## Build
 
-Requires Node.js 20 or newer (CI uses Node.js 22), Python 3, and npm.
+Requires Node.js 22.13 or newer (CI uses Node.js 22), Python 3, and npm.
 
 ```bash
 npm ci
 npm run release
 ```
 
-`npm run release` runs the TypeScript typecheck and Node test suite, builds both browser targets, and writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`. `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the shared and popup TypeScript projects.
+`npm run release` runs the quality checks and Node test suite, builds both browser targets, and writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`. `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the shared and popup TypeScript projects.
 
 ## Load locally
 
@@ -75,7 +75,18 @@ npm run release
 
 ## Development and testing
 
-CI runs `npm run typecheck`, `npm test`, `npm run package`, and `npm audit --audit-level=high` on every push and pull request. A scheduled workflow runs the dependency audit weekly.
+Local quality commands:
+
+```bash
+npm run quality      # format:check, lint, lint:arch, check:unused, typecheck
+npm run format       # apply Prettier
+npm run lint:fix     # apply ESLint fixes
+npm run lint:prune   # prune unused ESLint suppressions
+```
+
+`npm run quality` runs Prettier, typed ESLint, dependency-direction checks, Knip, and typechecking. Existing ESLint findings are recorded in `eslint-suppressions.json`.
+
+CI runs the quality checks, `npm test`, `npm run package`, and `npm audit --audit-level=high` on every push and pull request. A scheduled workflow runs the dependency audit weekly.
 
 CI also runs a headless-Firefox approval smoke test (`tests/browser/approval_smoke.py`) after building and packaging the extension. It covers wallet setup, site connection, a previewed `stx_signMessage` approval, and the `stx_signHash` blind-signing warning. A local run requires the dependencies in `tests/browser/requirements.txt`, Firefox, and geckodriver.
 

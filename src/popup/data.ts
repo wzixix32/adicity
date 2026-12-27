@@ -9,6 +9,7 @@ import * as adicityBns from "../bns";
 import { state } from "./state";
 import { storage } from "./storage";
 import { errorMessage } from "./ui";
+import type { Network } from "../wallet";
 export const TOKENS_KEY = "adicity.tokens";
 
 export const COLLECTIBLE_COLLECTIONS_KEY = "adicity.nftcollections";
@@ -20,7 +21,7 @@ export const DEFAULT_TOKENS = {
 
 export const DEFAULT_NFT_COLLECTIONS = adicityBns.defaultBnsCollections();
 
-/** @returns {Promise<Record<import("../wallet").Network, string[]>>} */
+/** @returns {Promise<Record<Network, string[]>>} */
 export async function loadTokenStore() {
   const current = await storage.getLocal(TOKENS_KEY);
   return current ?? { mainnet: [...DEFAULT_TOKENS.mainnet], testnet: [...DEFAULT_TOKENS.testnet] };
@@ -37,7 +38,7 @@ export function parseNftCollectionEntry(entry: string) {
   return { contract, assetName };
 }
 
-/** @returns {Promise<Record<import("../wallet").Network, string[]>>} */
+/** @returns {Promise<Record<Network, string[]>>} */
 export async function loadNftCollectionStore() {
   const current = await storage.getLocal(COLLECTIBLE_COLLECTIONS_KEY);
   return current && typeof current === "object"
@@ -68,8 +69,8 @@ export async function mapLimit<T>(items: T[], limit: number, fn: (item: T, index
   return results;
 }
 
-/** @param {import("../wallet").Network} network @param {{ address: string }} acct */
-export async function loadNftCollections(network: import("../wallet").Network, acct: { address: string }) {
+/** @param {Network} network @param {{ address: string }} acct */
+export async function loadNftCollections(network: Network, acct: { address: string }) {
   const stored = await loadNftCollectionStore();
   const keys = (stored[network] || []).map(parseNftCollectionEntry).filter((item: any) => item.contract);
   /** @type {any[]} */
@@ -87,30 +88,32 @@ export async function loadNftCollections(network: import("../wallet").Network, a
     itemsLoading: false,
   }));
 
-  await Promise.all(collections.map(async (col: any) => {
-    try {
-      col.tokenIds = await adicityNft.getNftHoldings(col.contract, col.assetName, acct.address, network);
-      col.count = col.tokenIds.length;
-      col.holdingsUnavailable = false;
-    } catch (err) {
-      col.error = err instanceof Error ? errorMessage(err) : String(err);
-      col.holdingsUnavailable = true;
-    }
-    const coverImage = await loadNftCollectionImage(col, network, acct.address);
-    col.coverImage = coverImage || identiconDataUri(col.contract, "circle", 48);
-  }));
+  await Promise.all(
+    collections.map(async (col: any) => {
+      try {
+        col.tokenIds = await adicityNft.getNftHoldings(col.contract, col.assetName, acct.address, network);
+        col.count = col.tokenIds.length;
+        col.holdingsUnavailable = false;
+      } catch (err) {
+        col.error = err instanceof Error ? errorMessage(err) : String(err);
+        col.holdingsUnavailable = true;
+      }
+      const coverImage = await loadNftCollectionImage(col, network, acct.address);
+      col.coverImage = coverImage || identiconDataUri(col.contract, "circle", 48);
+    })
+  );
 
   return collections;
 }
 
 /**
  * @param {any} col
- * @param {import("../wallet").Network} network
+ * @param {Network} network
  * @param {string} owner
  * @param {boolean} [refresh]
  * @returns {Promise<string | null>}
  */
-export async function loadNftCollectionImage(col: any, network: import("../wallet").Network, owner: string, refresh: boolean = false) {
+export async function loadNftCollectionImage(col: any, network: Network, owner: string, refresh: boolean = false) {
   let info = null;
   try {
     info = await adicityNft.getNftCollectionInfo(col.contract, network, { refresh });
@@ -128,8 +131,8 @@ export async function loadNftCollectionImage(col: any, network: import("../walle
   }
 }
 
-/** @param {import("../wallet").Network} network @param {{ address: string }} acct */
-export async function loadTokens(network: import("../wallet").Network, acct: { address: string }) {
+/** @param {Network} network @param {{ address: string }} acct */
+export async function loadTokens(network: Network, acct: { address: string }) {
   const savedEntries = (await loadTokenStore())[network] ?? [];
   const savedContracts = savedEntries.map((entry: any) => {
     const [contract, assetName = ""] = String(entry).split("::");
@@ -159,8 +162,8 @@ export async function loadTokens(network: import("../wallet").Network, acct: { a
   return tokens;
 }
 
-/** @param {import("../wallet").Network} network @param {{ address: string }} account @param {number} [offset] */
-export async function loadActivityPage(network: import("../wallet").Network, account: { address: string }, offset: number = 0) {
+/** @param {Network} network @param {{ address: string }} account @param {number} [offset] */
+export async function loadActivityPage(network: Network, account: { address: string }, offset: number = 0) {
   const limit = ACTIVITY_PAGE_LIMIT;
   const base = await adicityRpc.getRpcUrl(network);
   const response = await adicityMetadata.fetchWithTimeout(

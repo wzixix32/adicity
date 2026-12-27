@@ -22,7 +22,9 @@ function memoryArea() {
     async remove(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
     },
-    async clear() { data.clear(); },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -58,7 +60,7 @@ test("readJsonWithLimit cancels an oversized streaming response", async () => {
 });
 
 test("metadata parsing tolerates a BOM and rejects non-object JSON", () => {
-  assert.deepEqual(metadata.parseMetadataText("\uFEFF {\"name\":\"Token\"}"), { name: "Token" });
+  assert.deepEqual(metadata.parseMetadataText('\uFEFF {"name":"Token"}'), { name: "Token" });
   assert.throws(() => metadata.parseMetadataText("[]"), /JSON object/);
   assert.throws(() => metadata.parseMetadataText("not json"), /valid JSON/);
 });
@@ -66,7 +68,10 @@ test("metadata parsing tolerates a BOM and rejects non-object JSON", () => {
 test("metadata image extraction supports common field variants", () => {
   assert.equal(metadata.resolveMetadataImage({ image: "ipfs://QmImage" }).image, "https://ipfs.io/ipfs/QmImage");
   assert.equal(metadata.resolveMetadataImage({ image: { url: "https://cdn.example/icon.png" } }).image, "https://cdn.example/icon.png");
-  assert.equal(metadata.resolveMetadataImage({ properties: { icon: "https://cdn.example/property.png" } }).image, "https://cdn.example/property.png");
+  assert.equal(
+    metadata.resolveMetadataImage({ properties: { icon: "https://cdn.example/property.png" } }).image,
+    "https://cdn.example/property.png"
+  );
   assert.equal(
     metadata.resolveMetadataImage({ image: "javascript:alert(1)", cached_image: "https://cdn.example/cached.png" }).image,
     "https://cdn.example/cached.png"

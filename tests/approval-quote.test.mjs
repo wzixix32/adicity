@@ -13,10 +13,14 @@ const quoteModule = createRequire(import.meta.url)(outfile);
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 test("approval quotes retain the exact previewed fee amounts", () => {
-  const quote = quoteModule.createApprovalQuote({
-    fee: { amount: "12345" },
-    sponsorFee: { amount: "67890" },
-  }, 1000, 5000);
+  const quote = quoteModule.createApprovalQuote(
+    {
+      fee: { amount: "12345" },
+      sponsorFee: { amount: "67890" },
+    },
+    1000,
+    5000
+  );
   assert.deepEqual(quote, { fee: "12345", sponsorFee: "67890", expiresAt: 6000 });
   assert.equal(quoteModule.approvalFeeForMethod("stx_transferStx", quote), "12345");
   assert.equal(quoteModule.approvalFeeForMethod("stx_callContract", quote), "12345");
@@ -26,12 +30,6 @@ test("approval quotes retain the exact previewed fee amounts", () => {
 
 test("fee methods require a quoted fee", () => {
   const quote = quoteModule.createApprovalQuote({}, 0, 1000);
-  assert.throws(
-    () => quoteModule.approvalFeeForMethod("stx_transferStx", quote),
-    /Network fee is unavailable/
-  );
-  assert.throws(
-    () => quoteModule.approvalFeeForMethod("stx_sponsorTransaction", quote),
-    /Network fee is unavailable/
-  );
+  assert.throws(() => quoteModule.approvalFeeForMethod("stx_transferStx", quote), /Network fee is unavailable/);
+  assert.throws(() => quoteModule.approvalFeeForMethod("stx_sponsorTransaction", quote), /Network fee is unavailable/);
 });

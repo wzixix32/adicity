@@ -34,46 +34,25 @@
     ]
   },
   "background": {
-    "scripts": [
-      "background.js"
-    ]
+    "scripts": ["background.js"]
   },
-  "permissions": [
-    "storage",
-    "alarms"
-  ],
-  "host_permissions": [
-    "https://*/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*"
-  ],
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "content_security_policy": {
     "extension_pages": "default-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' 'wasm-unsafe-eval'"
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
-      ],
-      "js": [
-        "content.js"
-      ],
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content.js"],
       "run_at": "document_start",
       "all_frames": false
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": [
-        "inpage.js"
-      ],
-      "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
-      ]
+      "resources": ["inpage.js"],
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
     }
   ],
   "browser_specific_settings": {

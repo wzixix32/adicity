@@ -5,6 +5,7 @@ import * as adicityBns from "../bns";
 import * as adicitySip018 from "../sip018";
 import { state } from "./state";
 import { $ } from "./dom";
+import type { Network } from "../wallet";
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") clearRevealedSecrets();
 });
@@ -15,8 +16,8 @@ export let revealedSecretsTimer: number | null = null;
 
 export const REVEALED_SECRET_TTL_MS = 60_000;
 
-/** @param {Array<{ address: string; network: import("../wallet").Network }>} accounts */
-export async function removeSitePermissionsForAccounts(accounts: Array<{ address: string; network: import("../wallet").Network }>) {
+/** @param {Array<{ address: string; network: Network }>} accounts */
+export async function removeSitePermissionsForAccounts(accounts: Array<{ address: string; network: Network }>) {
   if (!accounts.length) return;
   try {
     await adicitySitePermissions.removeConnectedSitePermissionsForAccounts(accounts);
@@ -232,8 +233,8 @@ export function bindBnsRecipientHint(inputId: string, hintId: string) {
   });
 }
 
-/** @param {import("../wallet").Network} nextNetwork */
-export function confirmNetworkSwitch(nextNetwork: import("../wallet").Network): Promise<boolean> {
+/** @param {Network} nextNetwork */
+export function confirmNetworkSwitch(nextNetwork: Network): Promise<boolean> {
   const dialog = $("network-switch-dialog");
   $("network-switch-message").textContent = tr("This account uses {network}. Switching will change the active network.", {
     network: tr(nextNetwork === "mainnet" ? "Mainnet" : "Testnet"),

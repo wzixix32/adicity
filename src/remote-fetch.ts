@@ -1,27 +1,12 @@
 import { bytesToBase64, readResponseBytes, readResponseText } from "./http";
 import { FALLBACK_IPFS_GATEWAY } from "./gateways";
 import { MAX_JSON_RESPONSE_BYTES, MAX_REMOTE_IMAGE_BYTES as MAX_IMAGE_BYTES, REMOTE_FETCH_TIMEOUT_MS } from "./limits";
-export { MAX_JSON_RESPONSE_BYTES as MAX_REMOTE_JSON_BYTES, MAX_REMOTE_IMAGE_BYTES } from "./limits";
 
-const JSON_CONTENT_TYPES = new Set([
-  "application/json",
-  "text/json",
-  "application/ld+json",
-  "text/plain",
-  "application/octet-stream",
-]);
-const IMAGE_CONTENT_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-  "image/svg+xml",
-]);
+const JSON_CONTENT_TYPES = new Set(["application/json", "text/json", "application/ld+json", "text/plain", "application/octet-stream"]);
+const IMAGE_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"]);
 
 export type RemoteFetchResult =
-  | { kind: "json"; contentType: string; text: string }
-  | { kind: "image"; contentType: string; base64: string };
+  { kind: "json"; contentType: string; text: string } | { kind: "image"; contentType: string; base64: string };
 
 function normalizeRemoteUrl(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) throw new Error("Invalid remote URL");

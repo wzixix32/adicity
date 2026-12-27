@@ -60,7 +60,11 @@ function parseHex(value) {
 /** @param {number[]} channels */
 function toHex(channels) {
   return `#${channels
-    .map((channel) => Math.round(Math.min(255, Math.max(0, channel))).toString(16).padStart(2, "0"))
+    .map((channel) =>
+      Math.round(Math.min(255, Math.max(0, channel)))
+        .toString(16)
+        .padStart(2, "0")
+    )
     .join("")}`;
 }
 

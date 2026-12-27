@@ -23,7 +23,9 @@ function memoryArea() {
     async remove(keys) {
       for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
     },
-    async clear() { data.clear(); },
+    async clear() {
+      data.clear();
+    },
   };
 }
 
@@ -39,7 +41,9 @@ const address = getAddressFromPrivateKey(privateKey, "testnet");
 const account = { address, publicKey: publicKeyToHex(privateKeyToPublic(privateKey)), network: "testnet" };
 
 test("custom fees are previewed without network access", async () => {
-  globalThis.fetch = () => { throw new Error("unexpected network access"); };
+  globalThis.fetch = () => {
+    throw new Error("unexpected network access");
+  };
   assert.equal(await send.previewStxTransfer(address, "1000", account, { fee: "1234" }), "1234");
   const contract = address + ".sbtc-token";
   assert.equal(await send.previewSip10Transfer(contract, address, "1000", "sbtc-token", account, { fee: "1234" }), "1234");

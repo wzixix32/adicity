@@ -104,7 +104,6 @@ export async function deployContract(params: StxDeployContractParams, credential
   });
 }
 
-
 export async function transferSip9Nft(params: StxTransferSip9NftParams, credentials: SigningCredentials | undefined) {
   const account = approvedCredentials(credentials);
   const network = await getStacksNetwork(account.network);
@@ -228,7 +227,9 @@ export async function callContract(params: StxCallContractParams, credentials: S
 
 export async function signHash(params: StxSignHashParams, credentials: SigningCredentials | undefined) {
   const account = approvedCredentials(credentials);
-  const hash = String(params.hash || "").replace(/^0x/, "").toLowerCase();
+  const hash = String(params.hash || "")
+    .replace(/^0x/, "")
+    .toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("Hash must be 32 bytes of hexadecimal");
   const signature = signMessageHashRsv({ messageHash: hash, privateKey: account.privateKey });
   return { signature, publicKey: account.publicKey };
@@ -246,7 +247,14 @@ export async function signMessage(params: MessageSigningParams, credentials: Sig
     return { signature, publicKey: account.publicKey };
   }
   const signature = signMessageHashRsv({
-    messageHash: (() => { const value: unknown = hashMessage(String(params.message)); return typeof value === "string" ? value : Array.from(value as Uint8Array).map((byte) => byte.toString(16).padStart(2, "0")).join(""); })(),
+    messageHash: (() => {
+      const value: unknown = hashMessage(String(params.message));
+      return typeof value === "string"
+        ? value
+        : Array.from(value as Uint8Array)
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("");
+    })(),
     privateKey: account.privateKey,
   });
   return { signature, publicKey: account.publicKey };

@@ -6,15 +6,23 @@
   "type": "module",
   "description": "A Stacks wallet extension for Chromium and Firefox",
   "scripts": {
+    "check:unused": "knip --no-progress",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint src --max-warnings 0",
+    "lint:arch": "depcruise src --config architecture.rules.mjs",
+    "lint:fix": "eslint src --fix",
+    "lint:prune": "eslint src --prune-suppressions",
+    "quality": "npm run format:check && npm run lint && npm run lint:arch && npm run check:unused && npm run typecheck",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.popup.json",
     "typecheck:popup": "tsc -p tsconfig.popup.json",
     "test": "npm run build && node --test tests/address.test.mjs tests/address-book.test.mjs tests/approval-quote.test.mjs tests/asset-holdings.test.mjs tests/balance-format.test.mjs tests/password-bits.test.mjs tests/wallet.test.mjs tests/wallet-kdf.test.mjs tests/avatar-hash.test.mjs tests/activity.test.mjs tests/send-preview.test.mjs tests/preview-safety.test.mjs tests/sender-origin.test.mjs tests/nonce-manager.test.mjs tests/site-permissions.test.mjs tests/rpc.test.mjs tests/gateways.test.mjs tests/metadata.test.mjs tests/metadata-fallback.test.mjs tests/nft-cache.test.mjs tests/metadata-cache.test.mjs tests/image-store.test.mjs tests/remote-fetch.test.mjs tests/clarity-cache.test.mjs tests/bns.test.mjs tests/sip018.test.mjs tests/sponsored.test.mjs tests/inflight.test.mjs tests/provider-params.test.mjs tests/popup-api.test.mjs tests/popup-symbols.test.mjs tests/i18n.test.mjs tests/styles.test.mjs",
     "build": "node scripts/build.mjs",
     "package": "python3 scripts/package.py",
-    "release": "npm run typecheck && npm test && npm run package"
+    "release": "npm run quality && npm test && npm run package"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "@noble/hashes": "^1.7.1",
@@ -23,14 +31,21 @@
     "@scure/bip39": "^2.5.0",
     "@stacks/clarinet-sdk-browser": "4.3.0",
     "@stacks/clarinet-sdk-wasm-browser": "4.3.0",
+    "@stacks/encryption": "^7.8.0",
     "@stacks/network": "^7.8.0",
     "@stacks/transactions": "^7.8.0",
     "@stacks/wallet-sdk": "^7.8.0"
   },
   "devDependencies": {
     "@types/firefox-webext-browser": "^143.0.1",
+    "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "fake-indexeddb": "^6.2.9",
-    "typescript": "^5.7.2"
+    "knip": "^6.58.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.77.0"
   }
 }

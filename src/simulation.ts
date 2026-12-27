@@ -25,18 +25,8 @@ import {
 import type { PreviewField, PreviewFee, PreviewOptions, TransactionPreview } from "./preview-types";
 import { previewRawTransaction } from "./preview-raw";
 import { getStacksNetwork } from "./rpc";
-import {
-  hasSponsorSignature,
-  isSponsoredTransaction,
-  readSponsorTransactionHex,
-  verifySponsoredOrigin,
-} from "./sponsored";
-import {
-  estimateTransactionFee,
-  parsePostConditionMode,
-  parsePostConditions,
-  parseUintClarityValue,
-} from "./tx";
+import { hasSponsorSignature, isSponsoredTransaction, readSponsorTransactionHex, verifySponsoredOrigin } from "./sponsored";
+import { estimateTransactionFee, parsePostConditionMode, parsePostConditions, parseUintClarityValue } from "./tx";
 import { getActiveAccount, getActiveWalletSummary, type PublicAccount } from "./wallet";
 
 export type { PreviewField, PreviewFee, PreviewOptions, TransactionPreview } from "./preview-types";
@@ -47,7 +37,14 @@ function assertRequestNetwork(params: any, account: PublicAccount): void {
   if (requested !== account.network) throw new Error("Requested network does not match the active account");
 }
 
-async function previewTransferStx(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewTransferStx(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   const recipient = String(params?.recipient ?? "");
   const amount = BigInt(params?.amount ?? 0);
   fields.push(addressField("Recipient", recipient, await getAddressBookEntries()));
@@ -63,7 +60,14 @@ async function previewTransferStx(params: any, account: PublicAccount, fields: P
   return fee.previewFee;
 }
 
-async function previewTransferToken(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewTransferToken(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const { contract, assetName } = parseForegroundAsset(params?.asset);
   const amount = BigInt(params?.amount ?? 0);
@@ -73,9 +77,13 @@ async function previewTransferToken(params: any, account: PublicAccount, fields:
   ]);
   const symbol = summary.symbol || assetName;
   const decimals = summary.decimals;
-  fields.push(field("Asset", summary.symbol && summary.name ? `${summary.name} (${summary.symbol})` : symbol, { sub: contract, subMono: true }));
+  fields.push(
+    field("Asset", summary.symbol && summary.name ? `${summary.name} (${summary.symbol})` : symbol, { sub: contract, subMono: true })
+  );
   fields.push(addressField("Recipient", String(params?.recipient ?? ""), entries));
-  fields.push(field("Amount", decimals !== undefined ? tokenText(amount, decimals, summary.symbol || assetName) : `${String(amount)} (raw units)`));
+  fields.push(
+    field("Amount", decimals !== undefined ? tokenText(amount, decimals, summary.symbol || assetName) : `${String(amount)} (raw units)`)
+  );
   if (fee.field) fields.push(fee.field);
   warnings.push(...fee.warnings);
   if (fee.fee !== undefined) {
@@ -86,7 +94,10 @@ async function previewTransferToken(params: any, account: PublicAccount, fields:
         const before = BigInt(summary.balance);
         const after = before - amount;
         if (after < 0n) warnings.push("Insufficient token balance.");
-        return field(`${summary.symbol || assetName} after`, `${tokenText(before, decimals, summary.symbol || assetName)} → ${tokenText(after, decimals, summary.symbol || assetName)}`);
+        return field(
+          `${summary.symbol || assetName} after`,
+          `${tokenText(before, decimals, summary.symbol || assetName)} → ${tokenText(after, decimals, summary.symbol || assetName)}`
+        );
       })(),
     ]);
     if (stxAfter) fields.push(stxAfter);
@@ -95,7 +106,14 @@ async function previewTransferToken(params: any, account: PublicAccount, fields:
   return fee.previewFee;
 }
 
-async function previewTransferNft(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewTransferNft(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const { contract, assetName } = parseForegroundAsset(params?.asset);
   const tokenId = parseUintClarityValue(params?.assetId);
@@ -112,7 +130,14 @@ async function previewTransferNft(params: any, account: PublicAccount, fields: P
   return fee.previewFee;
 }
 
-async function previewContractCall(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewContractCall(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   const entries = await getAddressBookEntries();
   const [contractAddress, contractName] = String(params?.contract ?? "").split(".");
   if (!contractAddress || !contractName) throw new Error("Invalid contract identifier");
@@ -128,7 +153,13 @@ async function previewContractCall(params: any, account: PublicAccount, fields: 
   fields.push(field("Contract", String(params?.contract ?? ""), { mono: true }));
   if (functionName) fields.push(field("Function", functionName));
   fields.push(field("Arguments", argumentLines(args, abiArgsFor(abi, functionName), entries), { multiline: true }));
-  fields.push(field("Post-conditions", postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None", { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }));
+  fields.push(
+    field(
+      "Post-conditions",
+      postConditions.length ? postConditions.map((item) => formatPostCondition(item, entries, tokenMap)).join("\n") : "None",
+      { multiline: true, sub: `Mode: ${describePostConditionMode(mode)}` }
+    )
+  );
   if (fee.field) fields.push(fee.field);
   warnings.push(...fee.warnings);
   const modeWarning = postConditionModeWarning(mode);
@@ -136,7 +167,14 @@ async function previewContractCall(params: any, account: PublicAccount, fields: 
   return fee.previewFee;
 }
 
-async function previewDeployContract(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewDeployContract(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   if (!params?.name || !params?.clarityCode) throw new Error("Contract name and code are required");
   const code = String(params.clarityCode);
   const bytes = new TextEncoder().encode(code).length;
@@ -165,13 +203,26 @@ function previewSignMessage(params: any, method: string, fields: PreviewField[])
   fields.push(field("Message", String(params?.message ?? ""), { multiline: true }));
 }
 
-async function previewSignTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], stacksNetwork: StacksNetwork): Promise<void> {
+async function previewSignTransaction(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  stacksNetwork: StacksNetwork
+): Promise<void> {
   const raw = params?.transaction || params?.txHex;
   if (!raw) throw new Error("Missing transaction");
   await previewRawTransaction(String(raw), account, fields, warnings, stacksNetwork);
 }
 
-async function previewSponsorTransaction(params: any, account: PublicAccount, fields: PreviewField[], warnings: string[], options: PreviewOptions, stacksNetwork: StacksNetwork): Promise<PreviewFee | undefined> {
+async function previewSponsorTransaction(
+  params: any,
+  account: PublicAccount,
+  fields: PreviewField[],
+  warnings: string[],
+  options: PreviewOptions,
+  stacksNetwork: StacksNetwork
+): Promise<PreviewFee | undefined> {
   const raw = readSponsorTransactionHex(params, account.network);
   const tx = deserializeTransaction(raw);
   if (String(tx.chainId) !== String(stacksNetwork.chainId)) throw new Error("Transaction network does not match the active account");
@@ -206,7 +257,7 @@ async function previewSponsorTransaction(params: any, account: PublicAccount, fi
 }
 
 export async function buildTransactionPreview(method: string, params: any, options: PreviewOptions = {}): Promise<TransactionPreview> {
-  const account = options.account ?? await getActiveAccount();
+  const account = options.account ?? (await getActiveAccount());
   if (!account) throw new Error("No active account");
   assertRequestNetwork(params, account);
   const walletName = options.walletName !== undefined ? options.walletName : (await getActiveWalletSummary())?.name || "";
@@ -258,9 +309,8 @@ export async function buildTransactionPreview(method: string, params: any, optio
     let unexecutedContractCall = method === "stx_callContract";
     if (method === "stx_signTransaction" || method === "stx_sponsorTransaction") {
       try {
-        const raw = method === "stx_sponsorTransaction"
-          ? readSponsorTransactionHex(params, account.network)
-          : (params?.transaction || params?.txHex);
+        const raw =
+          method === "stx_sponsorTransaction" ? readSponsorTransactionHex(params, account.network) : params?.transaction || params?.txHex;
         unexecutedContractCall = Boolean(raw && isContractCallPayload(deserializeTransaction(String(raw)).payload));
       } catch {
         unexecutedContractCall = false;

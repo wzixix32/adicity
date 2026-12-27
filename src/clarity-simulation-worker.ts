@@ -65,7 +65,7 @@ function clarityValueText(value: unknown): string {
 }
 
 function eventText(event: unknown): string {
-  const item = event && typeof event === "object" ? event as { event?: unknown; data?: Record<string, unknown> } : {};
+  const item = event && typeof event === "object" ? (event as { event?: unknown; data?: Record<string, unknown> }) : {};
   const name = typeof item.event === "string" ? item.event : "event";
   const data = item.data || {};
   const address = (key: string) => String(data[key] ?? "");
@@ -132,10 +132,9 @@ function executionCostText(costs: unknown): string {
 function formatExecution(result: { result: unknown; events?: unknown[]; costs?: unknown }): ClaritySimulationResult {
   const resultValue = result.result as { type?: unknown } | null;
   const resultText = clarityValueText(result.result);
-  const wouldRevert = Boolean(resultValue && typeof resultValue === "object" && resultValue.type === "err") || /^\(err[\s)]/.test(resultText);
-  const fields: ClaritySimulationField[] = [
-    { label: "Result", value: clip(resultText), mono: true, multiline: true },
-  ];
+  const wouldRevert =
+    Boolean(resultValue && typeof resultValue === "object" && resultValue.type === "err") || /^\(err[\s)]/.test(resultText);
+  const fields: ClaritySimulationField[] = [{ label: "Result", value: clip(resultText), mono: true, multiline: true }];
   const events = Array.isArray(result.events) ? result.events : [];
   if (events.length) fields.push({ label: "Events", value: clip(eventLines(events).join("\n"), 6000), multiline: true });
   const costText = executionCostText(result.costs);
@@ -145,10 +144,7 @@ function formatExecution(result: { result: unknown; events?: unknown[]; costs?: 
 
 async function simulate(request: ClaritySimulationRequest): Promise<ClaritySimulationResult> {
   if (!request || request.kind !== "call") throw new Error("Unsupported simulation request");
-  const [initOutcome, cacheOutcome] = await Promise.allSettled([
-    init(),
-    loadClarityCache(request.network, request.apiUrl),
-  ]);
+  const [initOutcome, cacheOutcome] = await Promise.allSettled([init(), loadClarityCache(request.network, request.apiUrl)]);
   if (initOutcome.status === "rejected") throw initOutcome.reason;
   let cache: ClarityVfsCache | undefined;
   if (cacheOutcome.status === "fulfilled") cache = cacheOutcome.value;
@@ -162,13 +158,10 @@ async function simulate(request: ClaritySimulationRequest): Promise<ClaritySimul
       use_mainnet_wallets: request.network === "mainnet",
     });
     const args = request.functionArgs.map((value) => deserializeCV(value));
-    const result = simnet.callPublicFn(
-      request.contract,
-      request.functionName,
-      args,
-      request.sender,
-      { postConditions: request.postConditions, postConditionMode: request.postConditionMode },
-    );
+    const result = simnet.callPublicFn(request.contract, request.functionName, args, request.sender, {
+      postConditions: request.postConditions,
+      postConditionMode: request.postConditionMode,
+    });
     return formatExecution(result);
   } finally {
     if (cache) {

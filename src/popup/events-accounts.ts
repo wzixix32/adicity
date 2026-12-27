@@ -2,11 +2,31 @@ import * as adicityWallet from "../wallet";
 import { MIN_PASSWORD_BITS, meetsPasswordBitFloor } from "../password-bits";
 import { tr } from "../i18n";
 import { state } from "./state";
-import { addAccountPath, importMnemonicIsGenerated, openAddOrImport, openDeriveAccountView, renderAccountsView, setImportMode, submitRename, syncGeneratedMnemonicUi, updateAddAccountPath } from "./accounts";
+import {
+  addAccountPath,
+  importMnemonicIsGenerated,
+  openAddOrImport,
+  openDeriveAccountView,
+  renderAccountsView,
+  setImportMode,
+  submitRename,
+  syncGeneratedMnemonicUi,
+  updateAddAccountPath,
+} from "./accounts";
 import { fetchBalances, renderDashboard } from "./dashboard";
 import { $ } from "./dom";
 import { createVault, refreshVaultState, touchUiSession } from "./session";
-import { clearAddPasswordFields, copyText, errorMessage, promptVaultPassword, selectedAddNetwork, setButtonBusy, showError, showToast, showView } from "./ui";
+import {
+  clearAddPasswordFields,
+  copyText,
+  errorMessage,
+  promptVaultPassword,
+  selectedAddNetwork,
+  setButtonBusy,
+  showError,
+  showToast,
+  showView,
+} from "./ui";
 
 export function bindAccountEvents() {
   // Accounts Drawer
@@ -87,9 +107,7 @@ export function bindAccountEvents() {
     const password = $("add-password").value;
     const passwordConfirm = $("add-password-confirm").value;
     clearAddPasswordFields();
-    const phrase = isMnemonic
-      ? $("add-wallet-mnemonic").value.trim()
-      : $("add-wallet-private-key").value.trim();
+    const phrase = isMnemonic ? $("add-wallet-mnemonic").value.trim() : $("add-wallet-private-key").value.trim();
     if (!phrase) {
       showError("add-wallet-error", isMnemonic ? "Enter a recovery phrase" : "Enter a private key");
       return;

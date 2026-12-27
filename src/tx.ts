@@ -1,4 +1,5 @@
 import {
+  ClarityType,
   PostConditionMode,
   broadcastTransaction,
   deserializeCV,
@@ -96,7 +97,7 @@ export function parseUintClarityValue(value: unknown): bigint {
     if (/^u\d+$/.test(text)) return BigInt(text.slice(1));
     if (/^0x[0-9a-f]+$/i.test(text)) {
       const cv = deserializeCV(text);
-      if (cv.type !== "uint") throw new Error("Collectible asset id must be a uint");
+      if (cv.type !== ClarityType.UInt) throw new Error("Collectible asset id must be a uint");
       return BigInt(String(cv.value));
     }
   }

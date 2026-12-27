@@ -31,7 +31,10 @@ test("valid provider requests are accepted and keep the raw params object", () =
     ["stx_transferStx", { recipient, amount: "100", fee: "1000", feePriority: "medium", nonce: "1", network: "testnet" }],
     ["stx_transferSip10Ft", { asset: `${recipient}.token::token`, recipient, amount: "100" }],
     ["stx_transferSip9Nft", { asset: `${recipient}.nft::item`, assetId: "u1", recipient }],
-    ["stx_callContract", { contract, functionName: "hello", functionArgs: [validArg], postConditions: [], postConditionMode: "originator" }],
+    [
+      "stx_callContract",
+      { contract, functionName: "hello", functionArgs: [validArg], postConditions: [], postConditionMode: "originator" },
+    ],
     ["stx_deployContract", { name: "preview-contract", clarityCode: "(define-public (hello) (ok true))" }],
     ["stx_signMessage", { message: "" }],
     ["stx_signStructuredMessage", { domain: validArg, message: validArg }],
@@ -50,11 +53,14 @@ test("valid provider requests are accepted and keep the raw params object", () =
   for (const method of ["getInfo", "getAddresses", "stx_getAddresses"]) {
     assert.deepEqual(parseProviderRequest(method, undefined), { method, params: {} });
   }
-  assert.deepEqual(parseProviderRequest("stx_callContract", {
-    contract,
-    functionName: "hello",
-    postConditionMode: 3,
-  }).params.postConditionMode, 3);
+  assert.deepEqual(
+    parseProviderRequest("stx_callContract", {
+      contract,
+      functionName: "hello",
+      postConditionMode: 3,
+    }).params.postConditionMode,
+    3
+  );
 });
 
 test("missing or invalid field types are rejected", () => {
@@ -73,7 +79,11 @@ test("missing or invalid field types are rejected", () => {
     ["stx_callContract", { contract, functionName: "hello", functionArgs: ["zz"] }, /Invalid function arguments/],
     ["stx_callContract", { contract, functionName: "hello", postConditions: "nope" }, /Invalid request parameters/],
     ["stx_callContract", { contract, functionName: "hello", postConditions: ["zz"] }, /post-condition/],
-    ["stx_callContract", { contract, functionName: "hello", postConditionMode: "bogus" }, /Post-condition mode must be allow, deny, or originator/],
+    [
+      "stx_callContract",
+      { contract, functionName: "hello", postConditionMode: "bogus" },
+      /Post-condition mode must be allow, deny, or originator/,
+    ],
     ["stx_deployContract", { name: "", clarityCode: "(ok true)" }, /Contract name and code are required/],
     ["stx_deployContract", { name: "1bad", clarityCode: "(ok true)" }, /Invalid contract name/],
     ["stx_signMessage", { message: 1 }, /Invalid message/],
@@ -82,7 +92,11 @@ test("missing or invalid field types are rejected", () => {
     ["stx_signTransaction", {}, /Missing transaction/],
     ["stx_signTransaction", { transaction: 1 }, /Missing transaction/],
     ["stx_sponsorTransaction", {}, /Transaction is missing/],
-    ["stx_sponsorTransaction", { handoff: { type: "other", version: 1, network: "testnet", txHex: "0x00" } }, /Unsupported sponsorship handoff type/],
+    [
+      "stx_sponsorTransaction",
+      { handoff: { type: "other", version: 1, network: "testnet", txHex: "0x00" } },
+      /Unsupported sponsorship handoff type/,
+    ],
     ["stx_signHash", { hash: "abcd" }, /Hash must be 32 bytes of hexadecimal/],
     ["stx_signHash", {}, /Hash must be 32 bytes of hexadecimal/],
   ];

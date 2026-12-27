@@ -6,11 +6,23 @@ import { shortAddress } from "./format";
 import { fetchBalances, renderDashboard } from "./dashboard";
 import { $ } from "./dom";
 import { refreshVaultState } from "./session";
-import { activeNetwork, activePrivateAccount, activeWallet, confirmNetworkSwitch, errorMessage, promptVaultPassword, removeSitePermissionsForAccounts, requireInlineConfirm, setButtonBusy, showError, showToast, showView } from "./ui";
+import {
+  activeNetwork,
+  activePrivateAccount,
+  activeWallet,
+  confirmNetworkSwitch,
+  errorMessage,
+  promptVaultPassword,
+  removeSitePermissionsForAccounts,
+  requireInlineConfirm,
+  setButtonBusy,
+  showError,
+  showToast,
+  showView,
+} from "./ui";
 // --- Network & Asset Fetching ---
 export function importMnemonicIsGenerated() {
-  return Boolean(state.generatedMnemonic) &&
-    $("add-wallet-mnemonic").value.trim() === state.generatedMnemonic;
+  return Boolean(state.generatedMnemonic) && $("add-wallet-mnemonic").value.trim() === state.generatedMnemonic;
 }
 
 export function syncGeneratedMnemonicUi() {
@@ -36,8 +48,12 @@ export function setImportMode(mode: string | undefined) {
   $("add-wallet-network-group").classList.remove("hidden");
   $("add-password-group").classList.toggle("hidden", !state.importSetup);
   $("add-wallet-title").textContent = state.importSetup
-    ? (isMnemonic ? "Set up wallet" : "Set up account")
-    : (isMnemonic ? "Add wallet" : "Import account");
+    ? isMnemonic
+      ? "Set up wallet"
+      : "Set up account"
+    : isMnemonic
+      ? "Add wallet"
+      : "Import account";
   let submitLabel = isMnemonic ? "Add wallet" : "Import account";
   if (state.importSetup) submitLabel = isMnemonic ? "Create wallet and unlock" : "Import account and unlock";
   $("btn-add-wallet-submit").textContent = submitLabel;
@@ -114,7 +130,8 @@ export function appendRenameButton(item: HTMLElement, type: string, id: string, 
   button.type = "button";
   button.title = type === "wallet" ? "Rename wallet" : "Rename account";
   button.setAttribute("aria-label", button.title);
-  button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>';
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>';
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     openRenameView(type, id, name);
@@ -196,20 +213,25 @@ export function renderAccountsView() {
     });
     meta.append(nm, sb);
     left.append(img, meta);
-    appendListSelectButton(item, left, async () => {
-      try {
-        if (w.network !== activeNetwork()) {
-          const confirmed = await confirmNetworkSwitch(w.network);
-          if (!confirmed) return;
+    appendListSelectButton(
+      item,
+      left,
+      async () => {
+        try {
+          if (w.network !== activeNetwork()) {
+            const confirmed = await confirmNetworkSwitch(w.network);
+            if (!confirmed) return;
+          }
+          await adicityWallet.selectWallet(w.id);
+          await refreshVaultState();
+          renderAccountsView();
+          void fetchBalances();
+        } catch (err) {
+          showToast(errorMessage(err) || "Unable to switch wallet");
         }
-        await adicityWallet.selectWallet(w.id);
-        await refreshVaultState();
-        renderAccountsView();
-        void fetchBalances();
-      } catch (err) {
-        showToast(errorMessage(err) || "Unable to switch wallet");
-      }
-    }, isActive);
+      },
+      isActive
+    );
     appendRenameButton(item, "wallet", w.id, w.name);
     if (totalEntities > 1) {
       const remove = document.createElement("button");
@@ -225,9 +247,7 @@ export function renderAccountsView() {
           if (password === null) return;
           try {
             await adicityWallet.removeWallet(w.id, password);
-            await removeSitePermissionsForAccounts(
-              (w.accounts || []).map((account) => ({ address: account.address, network: w.network }))
-            );
+            await removeSitePermissionsForAccounts((w.accounts || []).map((account) => ({ address: account.address, network: w.network })));
             await refreshVaultState();
             renderAccountsView();
             renderDashboard();
@@ -284,20 +304,25 @@ export function renderAccountsView() {
         sb.title = acc.address;
         meta.append(nm, sb);
         left.append(img, meta);
-        appendListSelectButton(item, left, async () => {
-          try {
-            if (wallet.network !== activeNetwork()) {
-              const confirmed = await confirmNetworkSwitch(wallet.network);
-              if (!confirmed) return;
+        appendListSelectButton(
+          item,
+          left,
+          async () => {
+            try {
+              if (wallet.network !== activeNetwork()) {
+                const confirmed = await confirmNetworkSwitch(wallet.network);
+                if (!confirmed) return;
+              }
+              await adicityWallet.selectAccount(acc.id);
+              await refreshVaultState();
+              showView("view-dashboard");
+              void fetchBalances();
+            } catch (err) {
+              showToast(errorMessage(err) || "Unable to switch account");
             }
-            await adicityWallet.selectAccount(acc.id);
-            await refreshVaultState();
-            showView("view-dashboard");
-            void fetchBalances();
-          } catch (err) {
-            showToast(errorMessage(err) || "Unable to switch account");
-          }
-        }, isActive);
+          },
+          isActive
+        );
         appendRenameButton(item, "account", acc.id, acc.name);
         const remove = document.createElement("button");
         remove.className = "item-delete";
@@ -357,20 +382,25 @@ export function renderAccountsView() {
     sb.title = account.address;
     meta.append(nm, sb);
     left.append(img, meta);
-    appendListSelectButton(item, left, async () => {
-      try {
-        if (account.network !== activeNetwork()) {
-          const confirmed = await confirmNetworkSwitch(account.network);
-          if (!confirmed) return;
+    appendListSelectButton(
+      item,
+      left,
+      async () => {
+        try {
+          if (account.network !== activeNetwork()) {
+            const confirmed = await confirmNetworkSwitch(account.network);
+            if (!confirmed) return;
+          }
+          await adicityWallet.selectAccount(account.id);
+          await refreshVaultState();
+          showView("view-dashboard");
+          void fetchBalances();
+        } catch (err) {
+          showToast(errorMessage(err) || "Unable to switch account");
         }
-        await adicityWallet.selectAccount(account.id);
-        await refreshVaultState();
-        showView("view-dashboard");
-        void fetchBalances();
-      } catch (err) {
-        showToast(errorMessage(err) || "Unable to switch account");
-      }
-    }, isActive);
+      },
+      isActive
+    );
     appendRenameButton(item, "account", account.id, account.name);
     if (totalEntities > 1) {
       const remove = document.createElement("button");

@@ -1,0 +1,27 @@
+# Dependencies and generated build output
+node_modules/
+dist-chromium/
+dist-firefox/
+chunks/
+background.js
+approval.js
+content.js
+inpage.js
+clarity-simulation-worker.js
+popup.js
+*-api.js
+adicity.zip
+adicity-firefox.zip
+
+# Lockfile and local test material
+package-lock.json
+.pwtest/
+__pycache__/
+tests/browser/failure.png
+
+# Markup and vendored assets
+popup.html
+approval.html
+styles.css
+approval.css
+qrcode.js

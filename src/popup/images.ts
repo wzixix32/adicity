@@ -31,7 +31,7 @@ window.addEventListener("pagehide", () => {
 });
 
 /** @param {...(string | null | undefined)} sources */
-export function invalidateCachedImage(...sources: ((string | null | undefined))[]) {
+export function invalidateCachedImage(...sources: (string | null | undefined)[]) {
   for (const source of sources) {
     if (typeof source !== "string" || !source || source.startsWith("data:")) continue;
     cachedImages.delete(source);
@@ -118,33 +118,35 @@ export function loadImageObjectUrl(source: string): Promise<string> {
     }
     return { blob, persist: true };
   })();
-  promise = blobPromise.then(async ({ blob, persist }) => {
-    if (persist && generation === imageCacheGeneration && pendingImages.get(source) === promise) {
-      try {
-        await adicityImageStore.storeImageBlob(source, blob);
-        if (generation !== imageCacheGeneration) {
-          await adicityImageStore.deleteImages([source]);
+  promise = blobPromise
+    .then(async ({ blob, persist }) => {
+      if (persist && generation === imageCacheGeneration && pendingImages.get(source) === promise) {
+        try {
+          await adicityImageStore.storeImageBlob(source, blob);
+          if (generation !== imageCacheGeneration) {
+            await adicityImageStore.deleteImages([source]);
+          }
+        } catch {
+          // Persistent cache failures must not block display.
         }
-      } catch {
-        // Persistent cache failures must not block display.
       }
-    }
-    const objectUrl = URL.createObjectURL(blob);
-    imageObjectUrls.add(objectUrl);
-    if (pendingImages.get(source) === promise) {
-      pendingImages.delete(source);
-      failedImages.delete(source);
-      cachedImages.set(source, { objectUrl });
-      scheduleImageCacheTrim();
-    }
-    return objectUrl;
-  }).catch((error) => {
-    if (pendingImages.get(source) === promise) {
-      pendingImages.delete(source);
-      failedImages.set(source, Date.now());
-    }
-    throw error;
-  });
+      const objectUrl = URL.createObjectURL(blob);
+      imageObjectUrls.add(objectUrl);
+      if (pendingImages.get(source) === promise) {
+        pendingImages.delete(source);
+        failedImages.delete(source);
+        cachedImages.set(source, { objectUrl });
+        scheduleImageCacheTrim();
+      }
+      return objectUrl;
+    })
+    .catch((error) => {
+      if (pendingImages.get(source) === promise) {
+        pendingImages.delete(source);
+        failedImages.set(source, Date.now());
+      }
+      throw error;
+    });
   pendingImages.set(source, promise);
   return promise;
 }
@@ -168,20 +170,22 @@ export function setSafeImageSource(img: HTMLImageElement, source: string | null,
     img.src = source;
     return;
   }
-  loadImageObjectUrl(source).then((objectUrl) => {
-    if (imageLoadTokens.get(img) !== token) return;
-    img.onerror = () => {
+  loadImageObjectUrl(source)
+    .then((objectUrl) => {
       if (imageLoadTokens.get(img) !== token) return;
-      const cached = cachedImages.get(source);
-      if (cached?.objectUrl === objectUrl) cachedImages.delete(source);
-      failedImages.set(source, Date.now());
-      invalidatedImages.add(source);
-      void adicityImageStore.deleteImages([source]).catch(() => undefined);
+      img.onerror = () => {
+        if (imageLoadTokens.get(img) !== token) return;
+        const cached = cachedImages.get(source);
+        if (cached?.objectUrl === objectUrl) cachedImages.delete(source);
+        failedImages.set(source, Date.now());
+        invalidatedImages.add(source);
+        void adicityImageStore.deleteImages([source]).catch(() => undefined);
+        img.src = fallback;
+      };
+      img.src = objectUrl;
+    })
+    .catch(() => {
+      if (imageLoadTokens.get(img) !== token) return;
       img.src = fallback;
-    };
-    img.src = objectUrl;
-  }).catch(() => {
-    if (imageLoadTokens.get(img) !== token) return;
-    img.src = fallback;
-  });
+    });
 }

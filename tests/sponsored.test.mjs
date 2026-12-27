@@ -21,7 +21,14 @@ const directory = mkdtempSync(join(tmpdir(), "adicity-sponsored-test-"));
 const outfile = join(directory, "sponsored.cjs");
 const simulationFile = join(directory, "simulation.cjs");
 await build({ entryPoints: ["src/sponsored.ts"], bundle: true, format: "cjs", platform: "node", outfile, logLevel: "silent" });
-await build({ entryPoints: ["src/simulation.ts"], bundle: true, format: "cjs", platform: "node", outfile: simulationFile, logLevel: "silent" });
+await build({
+  entryPoints: ["src/simulation.ts"],
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  outfile: simulationFile,
+  logLevel: "silent",
+});
 function storageArea() {
   const data = new Map();
   return {
@@ -31,9 +38,15 @@ function storageArea() {
       if (Array.isArray(keys)) return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
       return {};
     },
-    async set(items) { for (const [key, value] of Object.entries(items)) data.set(key, value); },
-    async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key); },
-    async clear() { data.clear(); },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    async remove(keys) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+    async clear() {
+      data.clear();
+    },
   };
 }
 const local = storageArea();

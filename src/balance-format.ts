@@ -33,12 +33,7 @@ export function maximumSignificantDigits(rawAmount: string | bigint): number {
  * @param significantDigits Maximum significant digits in the mantissa.
  * @param approximate Prefix with ~ when the caller has reduced precision.
  */
-export function formatScientificAmount(
-  rawAmount: string | bigint,
-  decimals: number,
-  significantDigits = 5,
-  approximate = true
-): string {
+export function formatScientificAmount(rawAmount: string | bigint, decimals: number, significantDigits = 5, approximate = true): string {
   const normalized = normalizeAmount(rawAmount, decimals);
   if (!normalized) return "0";
   const { negative, digits, firstSignificantIndex } = normalized;

@@ -43,11 +43,12 @@ test("pending nonces are shared, increment, and roll back on failure", async () 
     throw new Error("unexpected fetch: " + String(url));
   };
   const seen = [];
-  const run = (fail = false) => nonces.withPendingNonce(address, "testnet", STACKS_TESTNET, async (nonce) => {
-    seen.push(nonce);
-    if (fail) throw new Error("broadcast failed");
-    return "ok";
-  });
+  const run = (fail = false) =>
+    nonces.withPendingNonce(address, "testnet", STACKS_TESTNET, async (nonce) => {
+      seen.push(nonce);
+      if (fail) throw new Error("broadcast failed");
+      return "ok";
+    });
   assert.equal(await run(), "ok");
   assert.equal(await run(), "ok");
   await assert.rejects(() => run(true), /broadcast failed/);

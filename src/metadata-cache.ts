@@ -1,4 +1,3 @@
-
 export const TOKEN_METADATA_CACHE_PREFIX = "adicity.metacache.";
 export const TOKEN_INFO_CACHE_PREFIX = "adicity.tokeninfo.";
 export const NFT_METADATA_CACHE_PREFIX = "adicity.nftmetacache.";
@@ -36,11 +35,7 @@ export async function readCachedValue<T>(key: string): Promise<T | undefined> {
 
 // Keeps the shared metadata cache within its byte budget by evicting the oldest
 // fetchedAt entries. Entries have no TTL and are removed only by eviction or explicit clearing.
-export async function writeCachedValue(
-  key: string,
-  value: unknown,
-  maxBytes = METADATA_CACHE_MAX_BYTES
-): Promise<void> {
+export async function writeCachedValue(key: string, value: unknown, maxBytes = METADATA_CACHE_MAX_BYTES): Promise<void> {
   const newBytes = metadataCacheBytes(value);
   if (!Number.isFinite(newBytes) || newBytes > maxBytes) return;
 

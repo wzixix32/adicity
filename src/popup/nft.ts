@@ -5,11 +5,31 @@ import { state } from "./state";
 import { storage } from "./storage";
 import { formatAmount } from "./format";
 import { populateAddressBookSelect } from "./address-book";
-import { fetchBalances, renderDashboard } from "./dashboard";
-import { COLLECTIBLE_COLLECTIONS_KEY, findNftCollection, findNftItem, loadNftCollectionImage, loadNftCollectionStore, mapLimit, nftCollectionKey, nftCollectionName, parseNftCollectionEntry } from "./data";
+import { fetchBalances, registerNftCollectionsRenderer, renderDashboard } from "./dashboard";
+import {
+  COLLECTIBLE_COLLECTIONS_KEY,
+  findNftCollection,
+  findNftItem,
+  loadNftCollectionImage,
+  loadNftCollectionStore,
+  mapLimit,
+  nftCollectionKey,
+  nftCollectionName,
+  parseNftCollectionEntry,
+} from "./data";
 import { $ } from "./dom";
 import { invalidateCachedImage, setSafeImageSource } from "./images";
-import { activeAccount, activeNetwork, errorMessage, makeEmptyState, setButtonBusy, setDashboardTab, showError, showToast, showView } from "./ui";
+import {
+  activeAccount,
+  activeNetwork,
+  errorMessage,
+  makeEmptyState,
+  setButtonBusy,
+  setDashboardTab,
+  showError,
+  showToast,
+  showView,
+} from "./ui";
 export function renderNftCollections() {
   const list = $("nft-collection-list");
   if (!list) return;
@@ -65,6 +85,8 @@ export function renderNftCollections() {
   }
 }
 
+registerNftCollectionsRenderer(renderNftCollections);
+
 /** @param {any} item */
 export function nftFallbackImage(item: any) {
   return identiconDataUri(item.contract + "::" + item.assetName + "::" + item.tokenId, "circle", 240);
@@ -74,7 +96,11 @@ export function nftFallbackImage(item: any) {
 export function formatNftAttributeValue(value: unknown) {
   if (value === null || value === undefined) return "—";
   if (typeof value === "object") {
-    try { return JSON.stringify(value); } catch { return String(value); }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
   }
   return String(value);
 }
@@ -141,7 +167,7 @@ export function renderNftGrid(col: any) {
     body.className = "nft-card-body";
     const nameEl = document.createElement("div");
     nameEl.className = "nft-card-name";
-    nameEl.textContent = item.name || (nftCollectionName(col) + " #" + item.tokenId);
+    nameEl.textContent = item.name || nftCollectionName(col) + " #" + item.tokenId;
     const idEl = document.createElement("div");
     idEl.className = "nft-card-id";
     idEl.textContent = "#" + item.tokenId;
@@ -166,9 +192,7 @@ export function renderNftCollectionDetail() {
   $("nft-collection-asset-row").classList.toggle("hidden", !assetName);
   const ownedEl = $("nft-collection-owned");
   const ownedAvailable = !col.holdingsUnavailable;
-  ownedEl.textContent = ownedAvailable
-    ? String(col.count ?? (col.tokenIds ? col.tokenIds.length : 0))
-    : tr("Unavailable");
+  ownedEl.textContent = ownedAvailable ? String(col.count ?? (col.tokenIds ? col.tokenIds.length : 0)) : tr("Unavailable");
   ownedEl.classList.toggle("unavailable", !ownedAvailable);
   $("nft-collection-meta-name").textContent = nftCollectionName(col);
   const collectionInfo = col.collectionInfo;
@@ -292,11 +316,7 @@ export function renderNftDetail() {
   $("nft-detail-meta-name").textContent = displayName;
   const ownerEl = $("nft-detail-owner");
   const ownerUnavailable = Boolean(item.ownerUnavailable);
-  ownerEl.textContent = ownerUnavailable
-    ? tr("Unavailable")
-    : item.ownerMissing
-      ? tr("None")
-      : item.owner || tr("None");
+  ownerEl.textContent = ownerUnavailable ? tr("Unavailable") : item.ownerMissing ? tr("None") : item.owner || tr("None");
   ownerEl.classList.toggle("unavailable", ownerUnavailable);
   $("nft-detail-token-id").textContent = "#" + item.tokenId;
   $("nft-detail-contract").textContent = item.contract;
@@ -390,7 +410,9 @@ export async function refreshNftDetail() {
   if (note) note.textContent = "";
   try {
     const previousImage = col.items[index].image;
-    const info = await adicityNft.getNftInfo(col.contract, col.assetName, state.detailNft.tokenId, acct.address, network, { refresh: true });
+    const info = await adicityNft.getNftInfo(col.contract, col.assetName, state.detailNft.tokenId, acct.address, network, {
+      refresh: true,
+    });
     invalidateCachedImage(previousImage, info.image);
     col.items[index] = info;
     renderNftDetail();
@@ -406,14 +428,11 @@ export function renderSendReview() {
   if (!review) return;
   $("send-review-asset").textContent = review.assetLabel;
   $("send-review-amount").textContent = review.amountLabel;
-  $("send-review-recipient").textContent = review.recipientBns
-    ? `${review.recipientBns} → ${review.recipient}`
-    : review.recipient;
+  $("send-review-recipient").textContent = review.recipientBns ? `${review.recipientBns} → ${review.recipient}` : review.recipient;
   $("send-review-account").textContent = `${displayName(review.accountName)} · ${review.accountAddress}`;
   $("send-review-network").textContent = tr(review.network === "mainnet" ? "Mainnet" : "Testnet");
-  let feeText = review.feePreview === null
-    ? tr("Unable to estimate the network fee.")
-    : `${formatAmount(String(review.feePreview), 6)} STX`;
+  let feeText =
+    review.feePreview === null ? tr("Unable to estimate the network fee.") : `${formatAmount(String(review.feePreview), 6)} STX`;
   if (review.feeMode === "custom") {
     feeText += ` · ${tr("Custom")}`;
   } else {
