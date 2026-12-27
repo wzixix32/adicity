@@ -66,7 +66,7 @@ npm ci
 npm run release
 ```
 
-`npm run release` runs the quality checks and Node test suite, builds both browser targets, and writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`. `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the shared and popup TypeScript projects.
+`npm run release` runs the quality checks and Node test suite, builds both browser targets, writes `dist-chromium/`, `dist-firefox/`, `adicity.zip`, and `adicity-firefox.zip`, and verifies the version fields and packaged manifests. `npm test` builds the extension and runs the Node test suite. `npm run typecheck` checks the shared and popup TypeScript projects.
 
 ## Load locally
 
@@ -82,6 +82,8 @@ npm run quality      # format:check, lint, lint:arch, check:unused, typecheck
 npm run format       # apply Prettier
 npm run lint:fix     # apply ESLint fixes
 npm run lint:prune   # prune unused ESLint suppressions
+npm run verify:release      # check version fields and packaged manifests
+npm run verify:release:tag  # additionally require a clean tree and v<version> at HEAD
 ```
 
 `npm run quality` runs Prettier, typed ESLint, dependency-direction checks, Knip, and typechecking. Existing ESLint findings are recorded in `eslint-suppressions.json`.
