@@ -24,10 +24,10 @@ test("popup namespace imports resolve to generated API exports", async () => {
     const pattern = new RegExp(`\\badicity${prefix}\\.([A-Za-z0-9_]+)`, "g");
     const used = [...new Set([...source.matchAll(pattern)].map((match) => match[1]))];
     assert.ok(used.length > 0, `no popup usages found for ${prefix}`);
-    const module = await import(new URL(`../${file}`, import.meta.url));
+    const module = await import(new URL(`../.build/${file}`, import.meta.url));
     for (const name of used) assert.ok(name in module, `${file} is missing export ${name}`);
   }
-  const avatar = await import(new URL("../avatar-hash-api.js", import.meta.url));
+  const avatar = await import(new URL("../.build/avatar-hash-api.js", import.meta.url));
   assert.equal(typeof avatar.sha3_256Bytes, "function");
 });
 
@@ -53,7 +53,7 @@ test("popup modular helpers resolve to generated API exports", async () => {
   ];
   try {
     for (const [file, names] of groups) {
-      const module = await import(new URL(`../${file}`, import.meta.url));
+      const module = await import(new URL(`../.build/${file}`, import.meta.url));
       for (const name of names) assert.ok(name in module, `${file} is missing export ${name}`);
     }
   } finally {

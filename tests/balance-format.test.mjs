@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatScientificAmount, maximumSignificantDigits, scientificExponent } from "../balance-format-api.js";
+import { formatScientificAmount, maximumSignificantDigits, scientificExponent } from "../.build/balance-format-api.js";
 
 test("finds the scientific exponent of an amount", () => {
   assert.equal(scientificExponent("1", 18), -18);

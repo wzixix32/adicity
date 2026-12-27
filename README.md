@@ -55,7 +55,7 @@ Approval windows show the site origin, request details and raw request JSON, tra
 - `popup.html`, `styles.css`, and the TypeScript modules under `src/popup/` implement the wallet views; event bindings are split across `src/popup/events-*.ts` and assembled by `src/popup/events.ts`. The build generates `popup.js` from `src/popup/main.ts`. `approval.html` and `src/approval.ts` implement DApp approval windows.
 - `src/background.ts` handles approval windows, rate limits, site permissions, and remote fetch requests; `src/provider-params.ts` validates provider request parameters, and `src/provider-actions.ts` implements signing and transaction submission. `src/content.ts` and `src/inpage.ts` inject and bridge the page provider.
 - Shared modules under `src/` implement the vault (`src/wallet.ts` with `wallet-keys.ts`, `wallet-crypto.ts`, and `wallet-types.ts`), BNS resolution, address book, asset and activity loading, SIP-018 signing, sponsored transactions, Clarity simulation (`src/simulation.ts` with `src/preview-*.ts` helpers), and caches. A Web Worker (`src/clarity-simulation-worker.ts`) runs local Clarity simulations.
-- `scripts/build.mjs` bundles the entry points with esbuild into `dist-chromium/` and `dist-firefox/` and generates `popup.js`. Both distributions contain the same application code with browser-specific manifests. `scripts/package.py` creates the zip archives.
+- `scripts/build.mjs` bundles the entry points (including `popup.js` from `src/popup/main.ts`) with esbuild under `.build/`, then stages the generated bundles and static extension files into `dist-chromium/` and `dist-firefox/`. Both distributions contain the same application code with browser-specific manifests. `scripts/package.py` creates the zip archives.
 
 ## Build
 

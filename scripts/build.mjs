@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
+const buildDir = ".build";
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 for (const manifestFile of ["manifest.json", "manifest.firefox.json"]) {
@@ -50,10 +51,11 @@ const iifeBundles = [
   ["src/inpage.ts", "inpage.js"],
 ];
 
-rmSync("chunks", { recursive: true, force: true });
+rmSync(buildDir, { recursive: true, force: true });
+mkdirSync(buildDir, { recursive: true });
 await build({
   entryPoints: Object.fromEntries(esmBundles.map(([entry, name]) => [name, entry])),
-  outdir: ".",
+  outdir: buildDir,
   bundle: true,
   splitting: true,
   format: "esm",
@@ -73,7 +75,7 @@ await Promise.all(
       format: "iife",
       platform: "browser",
       target: "es2022",
-      outfile,
+      outfile: join(buildDir, outfile),
       minify: true,
       banner: { js: browserCompatBanner },
       logLevel: "info",
@@ -85,7 +87,6 @@ const commonFiles = [
   "approval.html",
   "approval.css",
   "popup.html",
-  "popup.js",
   "browser-compat.js",
   "theme-init.js",
   "styles.css",
@@ -94,9 +95,9 @@ const commonFiles = [
   "README.md",
   "LICENSE",
   "THIRD_PARTY_NOTICES.md",
-  ...esmBundles.map(([, name]) => `${name}.js`),
-  ...iifeBundles.map(([, outfile]) => outfile),
 ];
+
+const generatedFiles = ["popup.js", ...esmBundles.map(([, name]) => `${name}.js`), ...iifeBundles.map(([, outfile]) => outfile)];
 
 const wasmSource = "node_modules/@stacks/clarinet-sdk-wasm-browser/clarinet_sdk_bg.wasm";
 
@@ -104,7 +105,14 @@ function stage(target, manifestFile) {
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   for (const file of commonFiles) cpSync(file, join(target, file));
-  if (existsSync("chunks")) cpSync("chunks", join(target, "chunks"), { recursive: true });
+  for (const file of generatedFiles) {
+    const source = join(buildDir, file);
+    if (!existsSync(source)) throw new Error(`Missing build output ${source}`);
+    cpSync(source, join(target, file));
+  }
+  if (existsSync(join(buildDir, "chunks"))) {
+    cpSync(join(buildDir, "chunks"), join(target, "chunks"), { recursive: true });
+  }
   cpSync(wasmSource, join(target, "clarinet_sdk_bg.wasm"));
   cpSync(manifestFile, join(target, "manifest.json"));
   cpSync("icons", join(target, "icons"), { recursive: true });
