@@ -28,7 +28,7 @@ Supported request methods:
 | Transfers and contracts | `stx_transferStx`, `stx_transferSip10Ft`, `stx_transferSip9Nft`, `stx_callContract`, `stx_deployContract` |
 | Signing | `stx_signMessage`, `stx_signStructuredMessage`, `stx_signTransaction`, `stx_sponsorTransaction`, `stx_signHash` |
 
-`getInfo` returns the provider name and version without opening an approval. Connection methods open a connection approval unless the site already has permission for the active account and network. Signing and transaction methods require that permission and open an approval window; provider transfer methods take Stacks addresses rather than BNS names. Account or network changes invalidate pending approvals.
+`getInfo` returns the provider name and version without opening an approval. Connection methods open a connection approval unless the site already has permission for the active account and network. Signing and transaction methods require that permission and open an approval window; provider transfer methods take Stacks addresses rather than BNS names. Provider requests are validated at the background entry point before approval or dispatch; malformed fields and unsupported enum values are rejected. Account or network changes invalidate pending approvals.
 
 Approval windows show the site origin, request details and raw request JSON, transaction previews with fees and post-conditions where applicable, and warnings. An approval window expires after two minutes. Each origin may have one pending approval and up to 20 approval requests per minute, and at most five approvals can be pending overall.
 
@@ -52,9 +52,9 @@ Approval windows show the site origin, request details and raw request JSON, tra
 
 ## Architecture
 
-- `popup.html`, `styles.css`, and the TypeScript modules under `src/popup/` implement the wallet views; the build generates `popup.js` from `src/popup/main.ts`. `approval.html` and `src/approval.ts` implement DApp approval windows.
-- `src/background.ts` handles provider requests, approvals, site permissions, signing, transaction submission, and remote fetch requests. `src/content.ts` and `src/inpage.ts` inject and bridge the page provider.
-- Shared modules under `src/` implement the vault, BNS resolution, address book, asset and activity loading, SIP-018 signing, sponsored transactions, Clarity simulation, and caches. A Web Worker (`src/clarity-simulation-worker.ts`) runs local Clarity simulations.
+- `popup.html`, `styles.css`, and the TypeScript modules under `src/popup/` implement the wallet views; event bindings are split across `src/popup/events-*.ts` and assembled by `src/popup/events.ts`. The build generates `popup.js` from `src/popup/main.ts`. `approval.html` and `src/approval.ts` implement DApp approval windows.
+- `src/background.ts` handles approval windows, rate limits, site permissions, and remote fetch requests; `src/provider-params.ts` validates provider request parameters, and `src/provider-actions.ts` implements signing and transaction submission. `src/content.ts` and `src/inpage.ts` inject and bridge the page provider.
+- Shared modules under `src/` implement the vault (`src/wallet.ts` with `wallet-keys.ts`, `wallet-crypto.ts`, and `wallet-types.ts`), BNS resolution, address book, asset and activity loading, SIP-018 signing, sponsored transactions, Clarity simulation (`src/simulation.ts` with `src/preview-*.ts` helpers), and caches. A Web Worker (`src/clarity-simulation-worker.ts`) runs local Clarity simulations.
 - `scripts/build.mjs` bundles the entry points with esbuild into `dist-chromium/` and `dist-firefox/` and generates `popup.js`. Both distributions contain the same application code with browser-specific manifests. `scripts/package.py` creates the zip archives.
 
 ## Build

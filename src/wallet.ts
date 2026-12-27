@@ -1,12 +1,6 @@
 import { createStorageKey } from "./storage";
 import { DEFAULT_SESSION_TTL_MS, SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { MIN_PASSWORD_BITS, meetsPasswordBitFloor } from "./password-bits";
-import { mnemonicToSeedSync, validateMnemonic } from "@scure/bip39";
-import { wordlist } from "@scure/bip39/wordlists/english.js";
-import { HDKey } from "@scure/bip32";
-import { base58check } from "@scure/base";
-import { argon2idAsync } from "@noble/hashes/argon2";
-import { sha256 } from "@noble/hashes/sha256";
 import { generateSecretKey } from "@stacks/wallet-sdk";
 import {
   getAddressFromPrivateKey,
@@ -14,158 +8,57 @@ import {
   privateKeyToPublic,
   publicKeyToHex,
 } from "@stacks/transactions";
+import {
+  WalletError,
+  VAULT_VERSION,
+  type AccountMeta,
+  type EncryptedVaultRecord,
+  type Network,
+  type PrivateAccountRecord,
+  type PublicAccount,
+  type SigningCredentials,
+  type StoredVault,
+  type WalletRecord,
+  type WalletSummary,
+} from "./wallet-types";
+import {
+  buildEncryptedVaultRecord,
+  decryptMetadataKey,
+  decryptSecretWithKey,
+  decryptVaultMetadata,
+  derivePasswordKey,
+  encryptSecretWithKey,
+  encryptVaultMetadata,
+  generateMetadataKey,
+  isEncryptedVaultRecord,
+  newVaultKdf,
+  privateAccountAad,
+  walletAad,
+} from "./wallet-crypto";
+import {
+  DEFAULT_PATH,
+  accountMetaFromPrivateKey,
+  derivePrivateKey,
+  normalizeMnemonicInput,
+  normalizePrivateKey,
+  parseDerivationPath,
+} from "./wallet-keys";
 
-export type Network = "mainnet" | "testnet";
-export const VAULT_VERSION = 3;
+export { VAULT_VERSION, WalletError } from "./wallet-types";
+export type {
+  AccountMeta,
+  Network,
+  ParsedDerivationPath,
+  PrivateAccountRecord,
+  PublicAccount,
+  SigningCredentials,
+  StoredVault,
+  WalletErrorCode,
+  WalletRecord,
+  WalletSummary,
+} from "./wallet-types";
+export { parseDerivationPath } from "./wallet-keys";
 
-export type WalletErrorCode =
-  | "NOT_INITIALIZED"
-  | "LOCKED"
-  | "INVALID_PASSWORD"
-  | "INVALID_MNEMONIC"
-  | "INVALID_PRIVATE_KEY"
-  | "INVALID_PATH"
-  | "DUPLICATE_ACCOUNT"
-  | "NOT_FOUND"
-  | "LAST_WALLET"
-  | "LAST_ACCOUNT"
-  | "VALIDATION_ERROR";
-
-export class WalletError extends Error {
-  constructor(
-    public readonly code: WalletErrorCode,
-    message: string
-  ) {
-    super(message);
-    this.name = "WalletError";
-  }
-}
-
-export interface AccountMeta {
-  id: string;
-  type: "derived";
-  name: string;
-  path?: string;
-  account?: number;
-  addressIndex?: number;
-  change?: number;
-  address: string;
-  publicKey: string;
-}
-
-export interface WalletRecord {
-  id: string;
-  name: string;
-  createdAt: number;
-  network: Network;
-  iv: string;
-  ciphertext: string;
-  activeAccountId: string | null;
-  accounts: AccountMeta[];
-}
-
-export interface PrivateAccountRecord {
-  id: string;
-  type: "private";
-  name: string;
-  createdAt: number;
-  network: Network;
-  address: string;
-  publicKey: string;
-  iv: string;
-  ciphertext: string;
-}
-
-interface VaultKdf {
-  algorithm: "Argon2id";
-  salt: string;
-  memoryKiB: number;
-  iterations: number;
-  parallelism: number;
-}
-
-interface EncryptedPayload {
-  iv: string;
-  ciphertext: string;
-}
-
-// The vault is the single encrypted container for this extension install. One password
-// protects every wallet, imported private-key account, and all of their metadata.
-export interface StoredVault {
-  version: typeof VAULT_VERSION;
-  kdf: VaultKdf;
-  wallets: WalletRecord[];
-  privateAccounts: PrivateAccountRecord[];
-  activeWalletId: string | null;
-  activePrivateAccountId: string | null;
-}
-
-interface EncryptedVaultRecord {
-  version: typeof VAULT_VERSION;
-  kdf: VaultKdf;
-  wrappedMetadataKey: EncryptedPayload;
-  metadata: EncryptedPayload;
-}
-
-export interface WalletSummary {
-  id: string;
-  name: string;
-  network: Network;
-  activeAddress: string;
-  accountCount: number;
-  active: boolean;
-}
-
-export interface PublicAccount {
-  id: string;
-  name: string;
-  type: "derived" | "private";
-  path?: string;
-  address: string;
-  publicKey: string;
-  network: Network;
-  index: number;
-  active: boolean;
-}
-
-export interface SigningCredentials {
-  accountId: string;
-  address: string;
-  publicKey: string;
-  privateKey: string;
-  network: Network;
-}
-
-export interface ParsedDerivationPath {
-  path: string;
-  purpose: number;
-  coinType: number;
-  account: number;
-  change: number;
-  addressIndex: number;
-}
-
-const enc = new TextEncoder();
-const dec = new TextDecoder();
-
-function asCryptoBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy;
-}
-
-const DEFAULT_PATH = "m/44'/5757'/0'/0/0";
-// v3 KDF baseline. Records weaker than this are rejected; stronger parameters
-// remain readable, so a future cost increase does not require a format bump.
-const ARGON2_MEMORY_KIB = 64 * 1024;
-const ARGON2_ITERATIONS = 3;
-const ARGON2_PARALLELISM = 1;
-const KDF_SALT_BYTES = 16;
-const KDF_KEY_BYTES = 32;
-const MAX_KDF_MEMORY_KIB = 512 * 1024;
-const MAX_KDF_ITERATIONS = 10;
-const MAX_KDF_PARALLELISM = 4;
-const VALID_MNEMONIC_WORD_COUNTS = new Set([12, 15, 18, 21, 24]);
 
 const vaultStore = createStorageKey<EncryptedVaultRecord>("adicity.vault", "local");
 const sessionExpiresStore = createStorageKey<number>(SESSION_EXPIRES_KEY, "session");
@@ -186,36 +79,6 @@ function withVaultLock<T>(task: () => Promise<T>): Promise<T> {
   return run();
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function base64ToBytes(value: string): Uint8Array {
-  try {
-    const binary = atob(value);
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  } catch {
-    throw new WalletError("VALIDATION_ERROR", "Corrupted encoded data");
-  }
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function normalizeMnemonicInput(mnemonic: string): string {
-  const normalized = mnemonic.trim().toLowerCase().replace(/\s+/g, " ");
-  const words = normalized ? normalized.split(" ") : [];
-  if (!VALID_MNEMONIC_WORD_COUNTS.has(words.length) || !validateMnemonic(normalized, wordlist)) {
-    throw new WalletError("INVALID_MNEMONIC", "Invalid BIP-39 recovery phrase");
-  }
-  return normalized;
-}
 
 function normalizeDisplayName(value: string, kind: string): string {
   const name = value.trim();
@@ -232,278 +95,6 @@ function assertValidPassword(password: string): void {
   }
 }
 
-function newVaultKdf(): VaultKdf {
-  return {
-    algorithm: "Argon2id",
-    salt: bytesToBase64(crypto.getRandomValues(new Uint8Array(KDF_SALT_BYTES))),
-    memoryKiB: ARGON2_MEMORY_KIB,
-    iterations: ARGON2_ITERATIONS,
-    parallelism: ARGON2_PARALLELISM,
-  };
-}
-
-async function derivePasswordKey(password: string, kdf: VaultKdf): Promise<CryptoKey> {
-  if (!isKdf(kdf)) throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
-  const salt = base64ToBytes(kdf.salt);
-  const passwordBytes = enc.encode(password);
-  let keyBytes: Uint8Array | undefined;
-  try {
-    keyBytes = await argon2idAsync(passwordBytes, salt, {
-      m: kdf.memoryKiB,
-      t: kdf.iterations,
-      p: kdf.parallelism,
-      dkLen: KDF_KEY_BYTES,
-    });
-    return await crypto.subtle.importKey(
-      "raw",
-      asCryptoBytes(keyBytes),
-      { name: "AES-GCM" },
-      false,
-      ["encrypt", "decrypt"]
-    );
-  } finally {
-    passwordBytes.fill(0);
-    salt.fill(0);
-    if (keyBytes) keyBytes.fill(0);
-  }
-}
-
-function assertPathNumber(value: number, label: string): void {
-  if (!Number.isInteger(value) || value < 0 || value > 0x7fffffff) {
-    throw new WalletError("INVALID_PATH", `${label} must be between 0 and 2147483647`);
-  }
-}
-
-export function parseDerivationPath(path: string): ParsedDerivationPath {
-  const value = path.trim();
-  const match = value.match(/^m\/(\d+)'\/(\d+)'\/(\d+)'\/(\d+)\/(\d+)$/);
-  if (!match) {
-    throw new WalletError("INVALID_PATH", "Use m/44'/5757'/account'/change/index");
-  }
-  const [, purpose, coinType, account, change, addressIndex] = match;
-  if (purpose !== "44") throw new WalletError("INVALID_PATH", "Purpose must be 44'");
-  if (coinType !== "5757") throw new WalletError("INVALID_PATH", "Coin type must be 5757'");
-  const parsed: ParsedDerivationPath = {
-    path: value,
-    purpose: Number(purpose),
-    coinType: Number(coinType),
-    account: Number(account),
-    change: Number(change),
-    addressIndex: Number(addressIndex),
-  };
-  assertPathNumber(parsed.account, "Account");
-  assertPathNumber(parsed.change, "Change");
-  assertPathNumber(parsed.addressIndex, "Address index");
-  if (parsed.change > 1) throw new WalletError("INVALID_PATH", "Change index must be 0 or 1");
-  return parsed;
-}
-
-function normalizePrivateKey(value: string): string {
-  const trimmed = value.trim();
-  const raw = trimmed.replace(/^0x/i, "").toLowerCase();
-  // Preserve the compressed/uncompressed form. A 66-character hex key ends in
-  // 01; WIF encodes the same flag as an extra 01 byte in a 34-byte payload.
-  if (!/^[0-9a-f]{64}(01)?$/.test(raw)) {
-    let payload: Uint8Array;
-    try {
-      payload = base58check(sha256).decode(trimmed);
-    } catch {
-      throw new WalletError("INVALID_PRIVATE_KEY", "Invalid Stacks private key");
-    }
-    if (payload.length !== 33 && payload.length !== 34) {
-      throw new WalletError("INVALID_PRIVATE_KEY", "Invalid Stacks private key");
-    }
-    if (payload[0] !== 0x80 && payload[0] !== 0xef) {
-      throw new WalletError("INVALID_PRIVATE_KEY", "Invalid Stacks private key");
-    }
-    if (payload.length === 34 && payload[33] !== 0x01) {
-      throw new WalletError("INVALID_PRIVATE_KEY", "Invalid Stacks private key");
-    }
-    const secret = Array.from(payload.slice(1, 33), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return payload.length === 34 ? `${secret}01` : secret;
-  }
-  return raw;
-}
-
-function derivePrivateKey(mnemonic: string, path: string): string {
-  const normalized = parseDerivationPath(path).path;
-  const root = HDKey.fromMasterSeed(mnemonicToSeedSync(mnemonic));
-  const child = root.derive(normalized);
-  if (!child.privateKey) {
-    throw new WalletError("VALIDATION_ERROR", "Unable to derive account");
-  }
-  return `${bytesToHex(child.privateKey)}01`;
-}
-
-function accountMetaFromPrivateKey(
-  privateKey: string,
-  network: Network,
-  meta: Omit<AccountMeta, "address" | "publicKey">
-): AccountMeta {
-  return {
-    ...meta,
-    address: getAddressFromPrivateKey(privateKey, network),
-    publicKey: publicKeyToHex(privateKeyToPublic(privateKey)),
-  };
-}
-
-function walletAad(walletId: string): string {
-  return `adicity:v3:wallet:${walletId}`;
-}
-
-function privateAccountAad(accountId: string): string {
-  return `adicity:v3:private:${accountId}`;
-}
-
-const WRAPPED_METADATA_KEY_AAD = "adicity:v3:metadata-key";
-const METADATA_AAD = "adicity:v3:metadata";
-
-async function encryptSecretWithKey(
-  secret: string,
-  key: CryptoKey,
-  aad?: string
-): Promise<{ iv: string; ciphertext: string }> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const algorithm: AesGcmParams = { name: "AES-GCM", iv };
-  if (aad) algorithm.additionalData = enc.encode(aad);
-  const ciphertext = await crypto.subtle.encrypt(algorithm, key, enc.encode(secret));
-  return { iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(ciphertext)) };
-}
-
-async function decryptSecretWithKey(
-  payload: { iv: string; ciphertext: string },
-  key: CryptoKey,
-  aad?: string
-): Promise<string> {
-  try {
-    const algorithm: AesGcmParams = { name: "AES-GCM", iv: asCryptoBytes(base64ToBytes(payload.iv)) };
-    if (aad) algorithm.additionalData = enc.encode(aad);
-    const plaintext = await crypto.subtle.decrypt(
-      algorithm,
-      key,
-      asCryptoBytes(base64ToBytes(payload.ciphertext))
-    );
-    return dec.decode(plaintext);
-  } catch {
-    throw new WalletError("INVALID_PASSWORD", "Incorrect password");
-  }
-}
-
-function isKdf(value: unknown): value is VaultKdf {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return (
-    record.algorithm === "Argon2id" &&
-    typeof record.salt === "string" &&
-    typeof record.memoryKiB === "number" &&
-    Number.isInteger(record.memoryKiB) &&
-    record.memoryKiB >= ARGON2_MEMORY_KIB &&
-    record.memoryKiB <= MAX_KDF_MEMORY_KIB &&
-    typeof record.iterations === "number" &&
-    Number.isInteger(record.iterations) &&
-    record.iterations >= ARGON2_ITERATIONS &&
-    record.iterations <= MAX_KDF_ITERATIONS &&
-    typeof record.parallelism === "number" &&
-    Number.isInteger(record.parallelism) &&
-    record.parallelism >= 1 &&
-    record.parallelism <= MAX_KDF_PARALLELISM
-  );
-}
-
-function isEncryptedPayload(value: unknown): value is EncryptedPayload {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return typeof record.iv === "string" && typeof record.ciphertext === "string";
-}
-
-function isEncryptedVaultRecord(value: unknown): value is EncryptedVaultRecord {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return (
-    record.version === VAULT_VERSION &&
-    isKdf(record.kdf) &&
-    isEncryptedPayload(record.wrappedMetadataKey) &&
-    isEncryptedPayload(record.metadata)
-  );
-}
-
-function generateMetadataKey(): string {
-  return bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-async function importMetadataKey(metadataKey: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
-    "raw",
-    asCryptoBytes(base64ToBytes(metadataKey)),
-    { name: "AES-GCM" },
-    false,
-    ["encrypt", "decrypt"]
-  );
-}
-
-function vaultMetadataPayload(vault: StoredVault): string {
-  return JSON.stringify({
-    version: VAULT_VERSION,
-    wallets: vault.wallets,
-    privateAccounts: vault.privateAccounts,
-    activeWalletId: vault.activeWalletId,
-    activePrivateAccountId: vault.activePrivateAccountId,
-  });
-}
-
-async function encryptVaultMetadata(vault: StoredVault, metadataKey: string): Promise<EncryptedPayload> {
-  const key = await importMetadataKey(metadataKey);
-  return encryptSecretWithKey(vaultMetadataPayload(vault), key, METADATA_AAD);
-}
-
-async function decryptVaultMetadata(record: EncryptedVaultRecord, metadataKey: string): Promise<StoredVault> {
-  const key = await importMetadataKey(metadataKey);
-  const text = await decryptSecretWithKey(record.metadata, key, METADATA_AAD);
-  let payload: Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== "object") throw new Error("Invalid vault payload");
-    payload = parsed as Record<string, unknown>;
-  } catch {
-    throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
-  }
-  if (
-    payload.version !== VAULT_VERSION ||
-    !Array.isArray(payload.wallets) ||
-    !Array.isArray(payload.privateAccounts)
-  ) {
-    throw new WalletError("VALIDATION_ERROR", "Corrupted vault data");
-  }
-  return {
-    version: VAULT_VERSION,
-    kdf: record.kdf,
-    wallets: payload.wallets as WalletRecord[],
-    privateAccounts: payload.privateAccounts as PrivateAccountRecord[],
-    activeWalletId: typeof payload.activeWalletId === "string" ? payload.activeWalletId : null,
-    activePrivateAccountId: typeof payload.activePrivateAccountId === "string" ? payload.activePrivateAccountId : null,
-  };
-}
-
-async function encryptMetadataKey(metadataKey: string, vaultKey: CryptoKey): Promise<EncryptedPayload> {
-  return encryptSecretWithKey(metadataKey, vaultKey, WRAPPED_METADATA_KEY_AAD);
-}
-
-async function decryptMetadataKey(payload: EncryptedPayload, vaultKey: CryptoKey): Promise<string> {
-  return decryptSecretWithKey(payload, vaultKey, WRAPPED_METADATA_KEY_AAD);
-}
-
-async function buildEncryptedVaultRecord(
-  vault: StoredVault,
-  vaultKey: CryptoKey,
-  metadataKey: string
-): Promise<EncryptedVaultRecord> {
-  return {
-    version: VAULT_VERSION,
-    kdf: vault.kdf,
-    wrappedMetadataKey: await encryptMetadataKey(metadataKey, vaultKey),
-    metadata: await encryptVaultMetadata(vault, metadataKey),
-  };
-}
 
 async function persistVaultMetadata(vault: StoredVault, metadataKey: string): Promise<void> {
   const record = await vaultStore.get();
