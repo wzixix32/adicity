@@ -12,7 +12,7 @@ import { SESSION_EXPIRES_KEY, SESSION_METADATA_KEY } from "./constants";
 import { addConnectedSitePermission, hasConnectedSitePermission } from "./site-permissions";
 import { handleRemoteFetch } from "./remote-fetch";
 import { senderOrigin } from "./sender-origin";
-import { approvalFeeForMethod, createApprovalQuote, type ApprovalQuote } from "./approval-quote";
+import { approvalFeeForMethod, createApprovalQuote, isApprovalQuoteExpired, type ApprovalQuote } from "./approval-quote";
 import { ProviderError, PROVIDER_ERROR_CODES, providerErrorPayload } from "./provider-errors";
 import { parseProviderRequest, type ProviderRequest } from "./provider-params";
 import {
@@ -387,7 +387,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (APPROVAL_METHODS.has(pending.method)) {
           const quoteId = typeof message.quoteId === "string" ? message.quoteId : "";
           const quote = quoteId ? pending.quotes.get(quoteId) : undefined;
-          if (!quote || quote.expiresAt <= Date.now()) {
+          if (!quote || isApprovalQuoteExpired(quote)) {
             throw new Error("Preview expired. Refresh the request and try again.");
           }
           const fee = approvalFeeForMethod(pending.method, quote);

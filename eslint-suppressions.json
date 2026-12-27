@@ -389,25 +389,22 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
+      "count": 9
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 5
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 46
+      "count": 38
     },
     "@typescript-eslint/no-unsafe-return": {
-      "count": 2
+      "count": 1
     }
   },
   "src/preview-raw.ts": {
@@ -421,7 +418,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 2
@@ -459,7 +456,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 30

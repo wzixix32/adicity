@@ -33,3 +33,10 @@ test("fee methods require a quoted fee", () => {
   assert.throws(() => quoteModule.approvalFeeForMethod("stx_transferStx", quote), /Network fee is unavailable/);
   assert.throws(() => quoteModule.approvalFeeForMethod("stx_sponsorTransaction", quote), /Network fee is unavailable/);
 });
+
+test("approval quotes expire at the end of their lifetime", () => {
+  const quote = quoteModule.createApprovalQuote({ fee: { amount: "12345" } }, 1000, 5000);
+  assert.equal(quoteModule.isApprovalQuoteExpired(quote, 5999), false);
+  assert.equal(quoteModule.isApprovalQuoteExpired(quote, 6000), true);
+  assert.equal(quoteModule.isApprovalQuoteExpired(quote, 6001), true);
+});

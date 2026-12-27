@@ -721,8 +721,21 @@ export async function getStxBalance(address: string, network: Network): Promise<
   const base = await getRpcUrl(network);
   const response = await fetchWithTimeout(`${base}/v2/accounts/${encodeURIComponent(normalized)}?proof=0`);
   if (!response.ok) throw new Error(`Account API HTTP ${response.status}`);
-  const data = await readJsonWithLimit<{ balance: string }>(response);
-  const microStx = BigInt(data.balance).toString();
+  const data: unknown = await readJsonWithLimit<unknown>(response);
+  const record = asMetadataObject(data);
+  const rawBalance = record?.balance;
+  let balanceText: string;
+  if (typeof rawBalance === "string") {
+    balanceText = rawBalance.trim();
+  } else if (typeof rawBalance === "number" && Number.isSafeInteger(rawBalance) && rawBalance >= 0) {
+    balanceText = String(rawBalance);
+  } else {
+    throw new Error("Account API returned an invalid balance");
+  }
+  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(balanceText)) {
+    throw new Error("Account API returned an invalid balance");
+  }
+  const microStx = BigInt(balanceText.toLowerCase()).toString();
   return {
     microStx,
     formatted: formatTokenAmount(microStx, 6, { groupSeparator: true }),

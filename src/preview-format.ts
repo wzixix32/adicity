@@ -156,17 +156,44 @@ export async function readTokenSummary(contract: string, owner: string, network:
   return summary;
 }
 
-export async function loadContractAbi(contractAddress: string, contractName: string, network: Network): Promise<any | null> {
+export interface AbiArgument {
+  name?: unknown;
+  type?: unknown;
+}
+
+export interface ContractAbi {
+  functions: Array<{ name: string; args?: AbiArgument[] }>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isAbiArgument(value: unknown): value is AbiArgument {
+  return isRecord(value);
+}
+
+export function isContractAbi(value: unknown): value is ContractAbi {
+  if (!isRecord(value) || !Array.isArray(value.functions)) return false;
+  return value.functions.every((fn) => {
+    if (!isRecord(fn) || typeof fn.name !== "string") return false;
+    if (fn.args === undefined) return true;
+    return Array.isArray(fn.args) && fn.args.every(isAbiArgument);
+  });
+}
+
+export async function loadContractAbi(contractAddress: string, contractName: string, network: Network): Promise<ContractAbi | null> {
   try {
-    return await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) });
+    const abi: unknown = await fetchAbi({ contractAddress, contractName, network: await getStacksNetwork(network) });
+    return isContractAbi(abi) ? abi : null;
   } catch {
     return null;
   }
 }
 
-export function abiArgsFor(abi: any, functionName: string): any[] {
-  const fn = Array.isArray(abi?.functions) ? abi.functions.find((item: any) => item.name === functionName) : null;
-  return Array.isArray(fn?.args) ? fn.args : [];
+export function abiArgsFor(abi: ContractAbi | null, functionName: string): AbiArgument[] {
+  const fn = abi?.functions.find((item) => item.name === functionName);
+  return fn?.args ?? [];
 }
 
 function formatAbiType(type: any): string {
@@ -186,12 +213,12 @@ function formatAbiType(type: any): string {
   return "value";
 }
 
-export function argumentLines(values: any[], abiArgs: any[], entries: AddressBookEntry[]): string {
+export function argumentLines(values: any[], abiArgs: AbiArgument[], entries: AddressBookEntry[]): string {
   if (!values.length) return "None";
   return values
     .map((value, index) => {
       const abiArg = abiArgs[index];
-      const name = abiArg?.name || `Argument ${index + 1}`;
+      const name = typeof abiArg?.name === "string" && abiArg.name ? abiArg.name : `Argument ${index + 1}`;
       const type = abiArg?.type ? formatAbiType(abiArg.type) : value?.type || "value";
       const typeLabel = type.startsWith("(") ? type : `(${type})`;
       return `${name} ${typeLabel}: ${clarityText(value, entries)}`;

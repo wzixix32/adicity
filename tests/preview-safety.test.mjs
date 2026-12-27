@@ -7,12 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { STACKS_TESTNET } from "@stacks/network";
 import {
+  Cl,
   PostConditionMode,
   createPoisonPayload,
   getAddressFromPrivateKey,
   makeUnsignedContractDeploy,
   privateKeyToPublic,
   publicKeyToHex,
+  serializeCV,
   serializeTransaction,
 } from "@stacks/transactions";
 
@@ -75,6 +77,10 @@ globalThis.fetch = async (input, init) => {
     return jsonResponse({ estimations: [{ fee: 1000 }, { fee: 2000 }, { fee: 3000 }] });
   }
   if (url.includes("/v2/accounts/")) return jsonResponse({ balance: "100000000", nonce: 6 });
+  if (url.endsWith("/abi-contract")) {
+    return jsonResponse({ functions: [{ name: "hello", args: [{ name: "count", type: "uint" }] }] });
+  }
+  if (url.endsWith("/malformed-abi")) return jsonResponse({ functions: [null] });
   throw new Error(`Unexpected request: ${url} ${init?.method || "GET"}`);
 };
 
@@ -240,4 +246,36 @@ test("invalid post-condition modes are rejected", async () => {
       ),
     /Post-condition mode must be allow, deny, or originator/
   );
+});
+
+test("contract call previews use ABI argument types when available", async () => {
+  const preview = await simulation.buildTransactionPreview(
+    "stx_callContract",
+    {
+      contract: `${address}.abi-contract`,
+      functionName: "hello",
+      functionArgs: [serializeCV(Cl.uint(1))],
+      nonce: "1",
+      network: "testnet",
+    },
+    { account, walletName: "Preview Wallet" }
+  );
+  const argsField = preview.fields.find((item) => item.label === "Arguments");
+  assert.match(argsField.value, /count \(uint\): u1/);
+});
+
+test("contract call previews fall back when the ABI response is malformed", async () => {
+  const preview = await simulation.buildTransactionPreview(
+    "stx_callContract",
+    {
+      contract: `${address}.malformed-abi`,
+      functionName: "hello",
+      functionArgs: [serializeCV(Cl.uint(1))],
+      nonce: "1",
+      network: "testnet",
+    },
+    { account, walletName: "Preview Wallet" }
+  );
+  const argsField = preview.fields.find((item) => item.label === "Arguments");
+  assert.match(argsField.value, /Argument 1 \(uint\): u1/);
 });

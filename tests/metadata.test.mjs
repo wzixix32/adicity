@@ -111,3 +111,27 @@ test("deleting a token evicts its metadata and token-info caches", async () => {
   assert.equal(local.data.has("adicity.metacache.testnet.ST1SJ3DTE5DN7X54YDH5D64R3BCB6A2AG2ZQ8YPD5.other-token"), true);
   assert.deepEqual(local.data.get("adicity.vault"), { keep: true });
 });
+
+test("account balance parsing accepts decimal and hex responses and rejects malformed ones", async () => {
+  const originalFetch = globalThis.fetch;
+  const address = "ST1SJ3DTE5DN7X54YDH5D64R3BCB6A2AG2ZQ8YPD5";
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ balance: "12abc" }), { status: 200 });
+    await assert.rejects(() => metadata.getStxBalance(address, "testnet"), /invalid balance/);
+    globalThis.fetch = async () => new Response(JSON.stringify({ balance: "-5" }), { status: 200 });
+    await assert.rejects(() => metadata.getStxBalance(address, "testnet"), /invalid balance/);
+    globalThis.fetch = async () => new Response(JSON.stringify({ balance: "0x" }), { status: 200 });
+    await assert.rejects(() => metadata.getStxBalance(address, "testnet"), /invalid balance/);
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ balance: "0x00000000000000000000000000010988", locked: "0x00", unlock_height: 0, nonce: 1 }), {
+        status: 200,
+      });
+    assert.equal((await metadata.getStxBalance(address, "testnet")).microStx, "67976");
+    globalThis.fetch = async () => new Response(JSON.stringify({ balance: "0x2a" }), { status: 200 });
+    assert.equal((await metadata.getStxBalance(address, "testnet")).microStx, "42");
+    globalThis.fetch = async () => new Response(JSON.stringify({ balance: "42" }), { status: 200 });
+    assert.equal((await metadata.getStxBalance(address, "testnet")).microStx, "42");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

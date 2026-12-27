@@ -15,6 +15,20 @@ import type { StacksNetwork } from "@stacks/network";
 
 export type FeePriority = "low" | "standard" | "high";
 
+function feeFromEstimate(value: unknown): bigint {
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
+    throw new Error("Invalid fee estimate");
+  }
+  let fee: bigint;
+  try {
+    fee = BigInt(value);
+  } catch {
+    throw new Error("Invalid fee estimate");
+  }
+  if (fee < 0n) throw new Error("Invalid fee estimate");
+  return fee;
+}
+
 export async function estimateTransactionFee(transaction: any, network: StacksNetwork, priority: FeePriority = "low"): Promise<bigint> {
   try {
     const estimates = await fetchFeeEstimateTransaction({
@@ -22,12 +36,13 @@ export async function estimateTransactionFee(transaction: any, network: StacksNe
       estimatedLength: estimateTransactionByteLength(transaction),
       network,
     });
+    if (!Array.isArray(estimates)) throw new Error("No fee estimate returned");
     const index = priority === "high" ? 2 : priority === "standard" ? 1 : 0;
     const estimate = estimates[Math.min(index, estimates.length - 1)] ?? estimates[0];
     if (!estimate || estimate.fee === undefined) throw new Error("No fee estimate returned");
-    return BigInt(estimate.fee);
+    return feeFromEstimate(estimate.fee);
   } catch {
-    return BigInt(await fetchFeeEstimate({ transaction, network }));
+    return feeFromEstimate(await fetchFeeEstimate({ transaction, network }));
   }
 }
 

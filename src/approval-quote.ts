@@ -27,3 +27,7 @@ export function approvalFeeForMethod(method: string, quote: ApprovalQuote): stri
   }
   return fee;
 }
+
+export function isApprovalQuoteExpired(quote: ApprovalQuote, now = Date.now()): boolean {
+  return quote.expiresAt <= now;
+}

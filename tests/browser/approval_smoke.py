@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAGE_DIR = Path(__file__).resolve().parent
 EXTENSION = ROOT / "adicity-firefox.zip"
 PASSWORD = "Testpass123!"
+WRONG_PASSWORD = "Wrongpass123!"
 
 
 class PageHandler(SimpleHTTPRequestHandler):
@@ -221,6 +222,24 @@ def main():
         if result.get("ok") or result.get("errorCode") != -32601:
             raise AssertionError(f"unknown method did not report method not found: {result}")
         print("METHOD_NOT_FOUND_OK", flush=True)
+
+        start_request(driver, "stx_signMessage", {"message": "wrong-password", "network": "testnet"})
+        approval = find_approval(driver)
+        wait.until(EC.presence_of_element_located((By.ID, "approve")))
+        wait_text(driver, "preview", "Sign message")
+        wait_approve_enabled(driver)
+        driver.find_element(By.ID, "approval-password").send_keys(WRONG_PASSWORD)
+        driver.find_element(By.ID, "approve").click()
+        wait_text(driver, "error", "Incorrect password")
+        if approval not in driver.window_handles:
+            raise AssertionError("approval window closed after a wrong password")
+        driver.find_element(By.ID, "reject").click()
+        wait_closed(driver, approval)
+        driver.switch_to.window(page_handle)
+        result = wait_result(driver)
+        if result.get("ok") or result.get("errorCode") != 4001:
+            raise AssertionError(f"wrong-password request did not settle as rejection: {result}")
+        print("WRONG_PASSWORD_OK", flush=True)
 
         start_request(driver, "stx_signMessage", {"message": "smoke", "network": "testnet"})
         approval = find_approval(driver)
