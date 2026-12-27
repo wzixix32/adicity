@@ -135,3 +135,13 @@ test("account balance parsing accepts decimal and hex responses and rejects malf
     globalThis.fetch = originalFetch;
   }
 });
+
+test("token amount formatting keeps full precision and marks actual truncation", () => {
+  assert.equal(metadata.formatTokenAmount("1234567890123456789", 18), "1.234567890123456789");
+  assert.equal(metadata.formatTokenAmount("1200000000000000000", 18), "1.2");
+  assert.equal(metadata.formatTokenAmount("0", 18), "0");
+  assert.equal(metadata.formatTokenAmount("12345678901234567890", 0, { groupSeparator: true }), "12,345,678,901,234,567,890");
+  assert.equal(metadata.formatTokenAmount("1234567890123456789", 18, { maxFractionDigits: 6 }), "~1.234567");
+  assert.equal(metadata.formatTokenAmount("-1234567890123456789", 18, { maxFractionDigits: 6 }), "~-1.234567");
+  assert.equal(metadata.formatTokenAmount("1234567000000000000", 18, { maxFractionDigits: 6 }), "1.234567");
+});

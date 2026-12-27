@@ -1,4 +1,4 @@
-import { formatScientificAmount, maximumSignificantDigits, scientificExponent } from "../balance-format";
+import { formatFittedAmount } from "../balance-format";
 import { formatTokenAmount } from "../metadata";
 
 export function shortAddress(addr: string): string {
@@ -13,10 +13,6 @@ export function formatAmount(raw: string | bigint, decimals = 6): string {
     return "0";
   }
 }
-
-// Balances whose first significant digit is at or below 10^-6 use scientific
-// notation even when the ordinary decimal form fits.
-const DASHBOARD_SCIENTIFIC_EXPONENT = -6;
 
 const dashboardBalanceData = new WeakMap<HTMLElement, { raw: string; decimals: number }>();
 const observedDashboardBalances = new Set<HTMLElement>();
@@ -33,32 +29,21 @@ function dashboardBalanceOverflows(element: HTMLElement): boolean {
 function updateDashboardBalance(element: HTMLElement): void {
   const data = dashboardBalanceData.get(element);
   if (!data || !element.isConnected || element.clientWidth === 0) return;
-  element.textContent = formatAmount(data.raw, data.decimals);
-  let exponent: number | null = null;
+  let formatted: string;
   try {
-    exponent = scientificExponent(data.raw, data.decimals);
+    formatted = formatFittedAmount(
+      data.raw,
+      data.decimals,
+      (text) => {
+        element.textContent = text;
+        return !dashboardBalanceOverflows(element);
+      },
+      { groupSeparator: true }
+    );
   } catch {
-    exponent = null;
+    formatted = formatAmount(data.raw, data.decimals);
   }
-  const lowSignificantDigit = exponent !== null && exponent <= DASHBOARD_SCIENTIFIC_EXPONENT;
-  if (!lowSignificantDigit && !dashboardBalanceOverflows(element)) return;
-  let precision = 1;
-  try {
-    precision = Math.max(1, maximumSignificantDigits(data.raw));
-  } catch {
-    precision = 1;
-  }
-  // Use as many significant digits as fit; only the raw maximum is exact.
-  for (let significantDigits = precision; significantDigits >= 1; significantDigits -= 1) {
-    let formatted: string;
-    try {
-      formatted = formatScientificAmount(data.raw, data.decimals, significantDigits, significantDigits < precision);
-    } catch {
-      break;
-    }
-    element.textContent = formatted;
-    if (!dashboardBalanceOverflows(element)) return;
-  }
+  element.textContent = formatted;
 }
 
 export function trackDashboardBalance(element: HTMLElement, raw: string, decimals: number): void {

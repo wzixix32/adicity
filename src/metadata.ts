@@ -686,7 +686,6 @@ export function formatTokenAmount(
 ): string {
   const value = typeof rawAmount === "bigint" ? rawAmount : BigInt(rawAmount || "0");
   const safeDecimals = Number.isInteger(decimals) && decimals > 0 ? decimals : 0;
-  const maxFractionDigits = options.maxFractionDigits ?? 6;
   const group = options.groupSeparator ?? false;
 
   const negative = value < 0n;
@@ -698,8 +697,16 @@ export function formatTokenAmount(
   if (safeDecimals === 0) return `${negative ? "-" : ""}${wholeStr}`;
 
   const fraction = (abs % base).toString().padStart(safeDecimals, "0");
-  const trimmed = fraction.slice(0, Math.max(0, maxFractionDigits)).replace(/0+$/, "");
-  return `${negative ? "-" : ""}${wholeStr}${trimmed ? `.${trimmed}` : ""}`;
+  const requestedLimit = options.maxFractionDigits;
+  const limit =
+    requestedLimit === undefined || !Number.isFinite(requestedLimit)
+      ? safeDecimals
+      : Math.min(safeDecimals, Math.max(0, Math.trunc(requestedLimit)));
+  const kept = fraction.slice(0, limit);
+  const omitted = fraction.slice(limit);
+  const trimmed = kept.replace(/0+$/, "");
+  const approximate = omitted.replace(/0+$/, "").length > 0;
+  return `${approximate ? "~" : ""}${negative ? "-" : ""}${wholeStr}${trimmed ? `.${trimmed}` : ""}`;
 }
 
 export function parseTokenAmount(humanAmount: string, decimals: number): bigint {
