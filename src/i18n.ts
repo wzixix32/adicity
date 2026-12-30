@@ -14,7 +14,7 @@ const ZH: Record<string, string> = {
   "Unlock Wallet": "解鎖錢包",
   "Recovery Phrase": "助記詞",
   "Private Key": "私鑰",
-  "64-character hex and uncompressed WIF derive an uncompressed address; 66-character hex (ending in 01) and compressed WIF derive a compressed address.": "64 位十六進制與未壓縮 WIF 會派生未壓縮地址；66 位十六進制（以 01 結尾）與壓縮 WIF 會派生壓縮地址。",
+  "Compressed keys (66-character hex ending in 01 or compressed WIF) derive a different address from uncompressed keys; the key form is preserved.": "壓縮私鑰（以 01 結尾的 66 位十六進制或壓縮 WIF）與未壓縮私鑰會派生不同地址；私鑰形式會被保留。",
   "Password": "密碼",
   "Enter password": "輸入密碼",
   "Password (min. 64 bits, UTF-8)": "密碼（UTF-8 編碼至少 64 bits）",
