@@ -72,6 +72,7 @@ export function openAddOrImport(isSetup: boolean, mode: "mnemonic" | "private" =
   $("add-wallet-network").value = activeNetwork();
   $("add-password").value = "";
   $("add-password-confirm").value = "";
+  $("add-restore-backup-row").classList.toggle("hidden", !isSetup);
   showError("add-wallet-error", "");
   setImportMode(mode);
   showView("view-add-wallet");

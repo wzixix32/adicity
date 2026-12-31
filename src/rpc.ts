@@ -9,7 +9,7 @@ export const DEFAULT_RPC_URLS: RpcConfig = {
   testnet: "https://api.testnet.hiro.so",
 };
 
-function normalizeRpcUrl(value: unknown, label: string): string {
+export function normalizeRpcUrl(value: unknown, label: string): string {
   const raw = value === undefined || value === null ? "" : String(value).trim();
   if (!raw) return "";
   let url: URL;

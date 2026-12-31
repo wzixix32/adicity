@@ -145,6 +145,8 @@ export function showView(viewId: string) {
     const networkDialog = $("network-switch-dialog");
     if (networkDialog?.open) networkDialog.close("cancel");
   }
+  const backupDialog = $("backup-import-dialog");
+  if (backupDialog?.open && viewId !== "view-backup") backupDialog.close("cancel");
   clearUnlockPasswordField();
   if (viewId !== "view-add-wallet") clearAddFormSecrets();
   if (viewId !== "view-settings") clearSettingsSecrets();

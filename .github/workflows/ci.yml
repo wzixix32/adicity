@@ -64,3 +64,4 @@ jobs:
             echo "GECKODRIVER=/usr/local/share/gecko_driver/geckodriver" >> "$GITHUB_ENV"
           fi
       - run: python3 tests/browser/approval_smoke.py
+      - run: python3 tests/browser/backup_smoke.py

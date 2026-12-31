@@ -581,6 +581,9 @@
       </div>
       <div class="sticky-footer">
         <button id="btn-add-wallet-submit" class="btn btn-primary btn-full">Add or import</button>
+        <div class="backup-restore-row hidden" id="add-restore-backup-row">
+          <button id="btn-open-backup-restore" class="backup-restore-link" type="button">Restore from backup</button>
+        </div>
       </div>
     </section>
 
@@ -705,6 +708,10 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="settings-section-title">Security</h3>
 
           <div class="settings-card">
             <div class="settings-row">
@@ -717,6 +724,60 @@
                 <option value="15" selected>15 min</option>
                 <option value="30">30 min</option>
               </select>
+            </div>
+          </div>
+
+          <div class="settings-card" id="backup-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Backup &amp; restore</div>
+              <button id="btn-open-backup" class="btn btn-secondary btn-sm" type="button">Manage</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-title compact">Change password</div>
+            <input id="chg-old-pw" type="text" class="input compact-gap secret-input" placeholder="Current password" aria-label="Current password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+            <input id="chg-new-pw" type="text" class="input compact-gap secret-input" placeholder="New password (min. 64 bits, UTF-8)" aria-label="New password (min. 64 bits, UTF-8)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+            <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
+          </div>
+
+          <div class="settings-card" id="mnemonic-reveal-card">
+            <div class="settings-title compact">Reveal wallet recovery phrase</div>
+            <div class="input-wrap">
+              <input id="reveal-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+              <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
+            </div>
+            <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
+            <div id="revealed-path-wrap" class="hidden">
+              <div class="settings-title compact">Derivation path</div>
+              <div id="revealed-path-box" class="mnemonic-reveal mono"></div>
+            </div>
+          </div>
+
+          <div class="settings-card hidden" id="private-reveal-card">
+            <div class="settings-title compact">Reveal account private key</div>
+            <div class="input-wrap">
+              <input id="reveal-private-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+              <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
+            </div>
+            <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="settings-section-title">Wallet</h3>
+
+          <div class="settings-card" id="address-book-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Address book</div>
+              <button id="btn-open-address-book" class="btn btn-secondary btn-sm" type="button">Manage</button>
+            </div>
+          </div>
+
+          <div class="settings-card" id="connected-sites-card">
+            <div class="settings-row">
+              <div class="settings-title compact">Connected sites</div>
+              <button id="btn-open-connected-sites" class="btn btn-secondary btn-sm" type="button">Manage</button>
             </div>
           </div>
         </section>
@@ -748,57 +809,6 @@
               <input id="gateway-arweave" class="input" type="url" autocomplete="off" spellcheck="false" />
             </div>
             <button id="btn-save-gateway" class="btn btn-secondary btn-full" type="button">Save</button>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3 class="settings-section-title">Wallet</h3>
-
-          <div class="settings-card" id="address-book-card">
-            <div class="settings-row">
-              <div class="settings-title compact">Address book</div>
-              <button id="btn-open-address-book" class="btn btn-secondary btn-sm" type="button">Manage</button>
-            </div>
-          </div>
-
-          <div class="settings-card" id="connected-sites-card">
-            <div class="settings-row">
-              <div class="settings-title compact">Connected sites</div>
-              <button id="btn-open-connected-sites" class="btn btn-secondary btn-sm" type="button">Manage</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3 class="settings-section-title">Security</h3>
-
-          <div class="settings-card">
-            <div class="settings-title compact">Change password</div>
-            <input id="chg-old-pw" type="text" class="input compact-gap secret-input" placeholder="Current password" aria-label="Current password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
-            <input id="chg-new-pw" type="text" class="input compact-gap secret-input" placeholder="New password (min. 64 bits, UTF-8)" aria-label="New password (min. 64 bits, UTF-8)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
-            <button id="btn-change-pw" class="btn btn-secondary btn-full">Update password</button>
-          </div>
-
-          <div class="settings-card" id="mnemonic-reveal-card">
-            <div class="settings-title compact">Reveal wallet recovery phrase</div>
-            <div class="input-wrap">
-              <input id="reveal-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
-              <button type="button" id="btn-reveal-mnemonic" class="btn btn-secondary btn-sm">Reveal</button>
-            </div>
-            <div id="revealed-mnemonic-box" class="mnemonic-reveal hidden mono"></div>
-            <div id="revealed-path-wrap" class="hidden">
-              <div class="settings-title compact">Derivation path</div>
-              <div id="revealed-path-box" class="mnemonic-reveal mono"></div>
-            </div>
-          </div>
-
-          <div class="settings-card hidden" id="private-reveal-card">
-            <div class="settings-title compact">Reveal account private key</div>
-            <div class="input-wrap">
-              <input id="reveal-private-pw" type="text" class="input secret-input" placeholder="Confirm password to reveal" aria-label="Confirm password to reveal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
-              <button type="button" id="btn-reveal-private" class="btn btn-secondary btn-sm">Reveal</button>
-            </div>
-            <div id="revealed-private-box" class="mnemonic-reveal hidden mono"></div>
           </div>
         </section>
 
@@ -849,6 +859,44 @@
           <span class="logo-mark logo-mark-sm" role="img" aria-label="Adicity"></span>
           <span>Adicity Wallet</span>
         </div>
+      </div>
+    </section>
+
+    <!-- Backup & Restore View -->
+    <section id="view-backup" class="view">
+      <header class="sub-header">
+        <button id="btn-backup-back" class="icon-btn" aria-label="Back">&larr;</button>
+        <h2 id="backup-view-title" class="sub-title">Backup &amp; restore</h2>
+        <span class="header-spacer"></span>
+      </header>
+      <div class="view-scroll">
+        <section class="settings-section" id="backup-export-section">
+          <h3 class="settings-section-title">Export</h3>
+          <div class="settings-card">
+            <div class="settings-title compact">Encrypted vault backup</div>
+            <p class="settings-desc">Downloads an encrypted copy of all wallets and accounts. The vault password is not included and is required to restore it.</p>
+            <div class="backup-options">
+              <div class="backup-options-title">Also include</div>
+              <label class="checkbox-row"><input type="checkbox" id="backup-include-settings" /><span>Settings</span></label>
+              <label class="checkbox-row"><input type="checkbox" id="backup-include-address-book" /><span>Address book</span></label>
+              <label class="checkbox-row"><input type="checkbox" id="backup-include-assets" /><span>Tokens and collectibles</span></label>
+              <p class="field-hint">Included app data is stored as plain text in the backup file. Connected sites, caches, and pending requests are not included.</p>
+            </div>
+            <div id="backup-export-error" class="error-banner hidden" role="alert"></div>
+            <button id="btn-export-backup" class="btn btn-secondary btn-full" type="button">Export backup</button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3 id="backup-import-heading" class="settings-section-title">Import</h3>
+          <div class="settings-card">
+            <div id="backup-import-title" class="settings-title compact">Restore from backup</div>
+            <p class="settings-desc">Choose an Adicity backup file, then enter the vault password that encrypted it.</p>
+            <div id="backup-import-error" class="error-banner hidden" role="alert"></div>
+            <input id="backup-import-file" class="hidden" type="file" accept=".json,application/json" />
+            <button id="btn-import-backup" class="btn btn-secondary btn-full" type="button">Choose backup file</button>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -915,6 +963,21 @@
       <div class="dialog-actions">
         <button id="network-switch-cancel" class="btn btn-secondary" type="button">Cancel</button>
         <button class="btn btn-primary" type="submit" value="confirm">Switch</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="backup-import-dialog" class="vault-password-dialog">
+    <form id="backup-import-form">
+      <h2>Restore from backup?</h2>
+      <p id="backup-import-file-name" class="confirm-dialog-message backup-file-name"></p>
+      <p id="backup-import-summary" class="confirm-dialog-message"></p>
+      <p id="backup-import-warning" class="confirm-dialog-message backup-replace-warning hidden"></p>
+      <input id="backup-import-password" class="input secret-input" type="text" placeholder="Backup password" aria-label="Backup password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore />
+      <div id="backup-import-dialog-error" class="error-banner hidden" role="alert"></div>
+      <div class="dialog-actions">
+        <button id="backup-import-cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="backup-import-confirm" class="btn btn-primary" type="submit">Restore vault</button>
       </div>
     </form>
   </dialog>

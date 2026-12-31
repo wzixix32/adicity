@@ -13,7 +13,7 @@ export const FALLBACK_IPFS_GATEWAY = "https://gateway.pinata.cloud";
 
 let activeGateways: GatewayConfig = { ...DEFAULT_GATEWAYS };
 
-function normalizeGatewayUrl(value: unknown, label: string): string {
+export function normalizeGatewayUrl(value: unknown, label: string): string {
   const raw = value === undefined || value === null ? "" : String(value).trim();
   if (!raw) return "";
   let url: URL;

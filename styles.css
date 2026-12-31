@@ -1051,6 +1051,38 @@ select.input.input-compact {
   color: var(--muted);
 }
 
+.settings-card .settings-desc {
+  margin: 4px 0 10px;
+}
+
+.backup-options {
+  margin: 10px 0 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.backup-options-title {
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.backup-options .checkbox-row {
+  margin-top: 8px;
+}
+
+.backup-options .field-hint {
+  margin-top: 10px;
+}
+
+.backup-file-name {
+  word-break: break-all;
+}
+
+.backup-replace-warning {
+  color: var(--danger);
+}
+
 .connected-site-origin {
   flex: 1;
   min-width: 0;
@@ -1186,6 +1218,28 @@ button.token-row {
 
 .icon-btn svg { width: 16px; height: 16px; display: block; }
 .sticky-footer .btn + .btn { margin-top: 8px; }
+
+.backup-restore-row {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.backup-restore-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--font-size-label);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.backup-restore-link:hover {
+  color: var(--text);
+}
 .btn-danger { color: var(--danger); border-color: var(--danger); background: var(--surface-2); }
 .btn-danger:hover { background: var(--danger-hover); }
 

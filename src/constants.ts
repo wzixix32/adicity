@@ -13,3 +13,4 @@ export const MAX_CACHED_IMAGES = 96;
 export const ACTIVITY_PAGE_LIMIT = 20;
 
 export const ADDRESS_BOOK_IMPORTED_IDS_KEY = "adicity.addressBookImportedIds";
+export const BACKUP_RESTORED_KEY = "adicity.backupRestored";

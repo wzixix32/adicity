@@ -204,6 +204,21 @@ async function requireSessionVault(): Promise<{ vault: StoredVault; metadataKey:
   return session;
 }
 
+async function decryptVaultRecordWithPassword(
+  record: EncryptedVaultRecord,
+  password: string
+): Promise<{
+  vault: StoredVault;
+  vaultKey: CryptoKey;
+  metadataKey: string;
+}> {
+  const vaultKey = await vaultKeyForPassword(record, password);
+  const metadataKey = await decryptMetadataKey(record.wrappedMetadataKey, vaultKey);
+  const vault = await decryptVaultMetadata(record, metadataKey);
+  await assertVaultPassword(vault, vaultKey);
+  return { vault, vaultKey, metadataKey };
+}
+
 async function loadVaultWithPassword(password: string): Promise<{
   vault: StoredVault;
   vaultKey: CryptoKey;
@@ -214,11 +229,7 @@ async function loadVaultWithPassword(password: string): Promise<{
   if (!isEncryptedVaultRecord(record)) {
     throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
   }
-  const vaultKey = await vaultKeyForPassword(record, password);
-  const metadataKey = await decryptMetadataKey(record.wrappedMetadataKey, vaultKey);
-  const vault = await decryptVaultMetadata(record, metadataKey);
-  await assertVaultPassword(vault, vaultKey);
-  return { vault, vaultKey, metadataKey };
+  return decryptVaultRecordWithPassword(record, password);
 }
 
 async function decryptWalletRecord(record: WalletRecord, key: CryptoKey): Promise<string> {
@@ -227,6 +238,15 @@ async function decryptWalletRecord(record: WalletRecord, key: CryptoKey): Promis
 
 async function decryptPrivateAccountRecord(record: PrivateAccountRecord, key: CryptoKey): Promise<string> {
   return decryptSecretWithKey(record, key, privateAccountAad(record.id));
+}
+
+async function assertAllVaultSecrets(vault: StoredVault, key: CryptoKey): Promise<void> {
+  try {
+    for (const wallet of vault.wallets) await decryptWalletRecord(wallet, key);
+    for (const account of vault.privateAccounts) await decryptPrivateAccountRecord(account, key);
+  } catch {
+    throw new WalletError("VALIDATION_ERROR", "Vault data is corrupted");
+  }
 }
 
 async function updateActiveWallet(
@@ -553,6 +573,42 @@ export async function hasVault(): Promise<boolean> {
 export async function getVaultView(): Promise<StoredVault | undefined> {
   const session = await getSessionVault();
   return session?.vault;
+}
+
+export async function exportEncryptedVault(): Promise<EncryptedVaultRecord> {
+  return withVaultLock(async () => {
+    const record = await vaultStore.get();
+    if (!record) throw new WalletError("NOT_INITIALIZED", "Wallet is not initialized");
+    if (!isEncryptedVaultRecord(record)) {
+      throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
+    }
+    return structuredClone(record);
+  });
+}
+
+// Restores an encrypted vault record without re-encrypting it. The password is used
+// only to verify every encrypted secret before the local vault is replaced.
+export async function importEncryptedVault(
+  record: EncryptedVaultRecord,
+  password: string,
+  options: { replaceExisting?: boolean } = {}
+): Promise<WalletSummary | undefined> {
+  return withVaultLock(async () => {
+    if (!isEncryptedVaultRecord(record)) throw new WalletError("VALIDATION_ERROR", "Invalid vault backup");
+    const existing = await vaultStore.get();
+    if (existing !== undefined) {
+      if (!isEncryptedVaultRecord(existing)) {
+        throw new WalletError("VALIDATION_ERROR", "Unsupported vault format");
+      }
+      if (!options.replaceExisting) throw new WalletError("VALIDATION_ERROR", "A vault already exists");
+    }
+    const { vault, vaultKey, metadataKey } = await decryptVaultRecordWithPassword(record, password);
+    await assertAllVaultSecrets(vault, vaultKey);
+    await vaultStore.set(structuredClone(record));
+    await startSession(metadataKey);
+    const activeWallet = activeWalletRecord(vault);
+    return activeWallet ? toWalletSummary(vault, activeWallet) : undefined;
+  });
 }
 
 export async function selectAccount(accountId: string): Promise<PublicAccount> {

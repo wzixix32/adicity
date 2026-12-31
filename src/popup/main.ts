@@ -2,8 +2,8 @@ import * as adicityWallet from "../wallet";
 import * as adicityRpc from "../rpc";
 import * as adicityGateways from "../gateways";
 import * as adicityAddressBook from "../address-book";
-import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, SESSION_EXPIRES_KEY } from "../constants";
-import { bindLanguageSwitch, getStoredLanguage, markLanguageButtons, startDomTranslations } from "../i18n";
+import { AUTOLOCK_KEY, AUTOLOCK_MINUTES, BACKUP_RESTORED_KEY, SESSION_EXPIRES_KEY } from "../constants";
+import { bindLanguageSwitch, getStoredLanguage, markLanguageButtons, startDomTranslations, tr } from "../i18n";
 import { state } from "./state";
 import { storage } from "./storage";
 import { bindThemeSwitch } from "./theme";
@@ -13,12 +13,22 @@ import { fetchBalances } from "./dashboard";
 import { $ } from "./dom";
 import { bindEvents } from "./events";
 import { expireUiSession, scheduleSessionExpiry, touchUiSession } from "./session";
-import { showView } from "./ui";
+import { showToast, showView } from "./ui";
 
 function consumeSettingsReturn(): boolean {
   if (location.hash !== "#settings") return false;
   history.replaceState(null, "", `${location.pathname}${location.search}`);
   return true;
+}
+
+function consumeBackupRestoredNotice(): boolean {
+  try {
+    if (sessionStorage.getItem(BACKUP_RESTORED_KEY) !== "1") return false;
+    sessionStorage.removeItem(BACKUP_RESTORED_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // --- Bootstrap ---
@@ -59,6 +69,7 @@ export async function init() {
     scheduleSessionExpiry(expiresAt);
     void fetchBalances();
     scheduleImportedAddressCollection();
+    if (consumeBackupRestoredNotice()) showToast(tr("Backup restored"));
     if (restoreSettings) $("btn-open-settings").click();
   } else {
     scheduleSessionExpiry(undefined);

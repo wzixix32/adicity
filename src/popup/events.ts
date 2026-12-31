@@ -1,4 +1,5 @@
 import { bindAccountEvents } from "./events-accounts";
+import { bindBackupEvents } from "./events-backup";
 import { bindCollectibleEvents } from "./events-collectibles";
 import { bindSendReceiveEvents } from "./events-send-receive";
 import { bindSendReviewEvents } from "./events-send-review";
@@ -40,4 +41,5 @@ export function bindEvents() {
   bindCollectibleEvents();
   bindSendReviewEvents();
   bindSettingsEvents();
+  bindBackupEvents();
 }
