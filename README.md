@@ -2,7 +2,7 @@
 
 Adicity is a browser extension wallet for the Stacks blockchain, with builds for Chromium and Firefox. It stores BIP-39 mnemonic wallets and imported private-key accounts in a locally encrypted vault, supports STX, SIP-010 fungible tokens, and SIP-009 collectibles, and exposes a DApp provider with approval previews. BNSv2 name resolution, SIP-018 structured-data signing, sponsored transactions, and local Clarity simulation are integrated into the wallet interface. Encrypted vault backup files export and restore the full vault, optionally with settings, address book, and asset lists.
 
-Current version: **1.3.2**. The interface is available in English and Chinese (`zh`).
+Current version: **1.3.3**. The interface is available in English and Chinese (`zh`).
 
 ## Contents
 
@@ -159,7 +159,7 @@ FIREFOX_BINARY=/path/to/firefox GECKODRIVER=/path/to/geckodriver python3 tests/b
 
 ## Releasing and versioning
 
-The current version is **1.3.2**. Version values are kept in sync across `package.json`, `manifest.json`, `manifest.firefox.json`, and the root entries of `package-lock.json`. Release archives are named `adicity.zip` (Chromium) and `adicity-firefox.zip` (Firefox).
+The current version is **1.3.3**. Version values are kept in sync across `package.json`, `manifest.json`, `manifest.firefox.json`, and the root entries of `package-lock.json`. Release archives are named `adicity.zip` (Chromium) and `adicity-firefox.zip` (Firefox).
 
 A release cut follows this sequence:
 
